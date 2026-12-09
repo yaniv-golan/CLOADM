@@ -550,6 +550,8 @@ These are hard rules for everyone who works on this ROM.
 
 * **Size pass 18.** Sharing a return and three table bytes, using the note-table pointer for a two-byte call to MSGET, and initializing the fraction mask with DECA recover six occupied bytes. Five extend the tail. Together with the two bytes previously free after the character-fetch return, the sixth makes a three-byte slot at `$83ED` for Fishy Business. DRAW and PUT each read their first table byte from a branch displacement. The production builder checks those two bytes. The relation table ends on the first keyboard range byte.
 
+* **Size pass 19.** EXP loads each range limit into X before calling the comparison routine. Placing both constants immediately before that routine lets EXP call it using a five-bit offset from X. Each call takes eight E cycles and occupies two bytes. The image occupies 16,341 bytes.
+
 ## 3. Memory map
 
 At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` (COLDMID) and U = `$0600` (the initial graphics page). Before that table was introduced the values were `$0000` and `$00AB`. Machine code can observe both, including saved copies on the stack.
@@ -569,10 +571,10 @@ At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` 
 | `$A000-$A00D` | the published indirect calls, a word each [DOC pp. 4-5]: every word filled with one of our routines (the table below; `basic/vectbl.inc`). `tools/build-basic.js` puts it in between two routines, before one that nothing runs on into (the instruction before it an `RTS`, `RTI`, `BRA`, `LBRA`, `JMP` or `PULS` of PC) that starts at `$A000` (`SGN` in the current build), so it costs no byte; the build fails if no routine starts there (code that grows below `$A000` then goes in a module after it, as `EDIT` does). A mutant's build (tests only) puts it before the last such routine below `$A000` that its short branches still reach over and the code still fits after, the bytes between left `$FF`, or goes without it |
 | `GFXROOM` | Bytes left `$FF` immediately after the graphics routines, so that they can change size without moving the published jumps' operands. In the current build, the reservation is 8 bytes at `$A440-$A447`. |
 | `$B469` | The production build checks that the game FIRQ return, `GAMEFIR`, stays here. |
-| `$BA77`, `$BA79` | pinned (`basic/clsfill.inc`, placed as `$BBE5` is, below): `CLSDEF`, `LDB #$60`, falling into `CLSB`, `TFR B,A` and `JMP CLSC`: the text screen cleared with B (`$BA79`) or the default (`$BA77`), the cursor home [third-party interface: the CMOC C compiler's Dragon library, `src/stdlib/cls.c:66`, `jsr $BA79 ; takes byte to clear with in B`, and CLS with no argument at `$BA77`; on the original, 512 writes of B to `$0400-$05FF` and `$88-$89` at `$0400` [BB]]. The `EXP` range constants (`EXPMIN`, `EXPMAX`) and the two-byte SOUND error jump now fill the space up to this entry. |
+| `$BA77`, `$BA79` | pinned (`basic/clsfill.inc`, placed as `$BBE5` is, below): `CLSDEF`, `LDB #$60`, falling into `CLSB`, `TFR B,A` and `JMP CLSC`: the text screen cleared with B (`$BA79`) or the default (`$BA77`), the cursor home [third-party interface: the CMOC C compiler's Dragon library, `src/stdlib/cls.c:66`, `jsr $BA79 ; takes byte to clear with in B`, and CLS with no argument at `$BA77`; on the original, 512 writes of B to `$0400-$05FF` and `$88-$89` at `$0400` [BB]]. The two-byte SOUND error jump immediately precedes this entry. |
 | `$BBE2-$BBE4`, `$BBE5` | `ABS` occupies the three bytes immediately before `KBPOLL`, the pinned `JMP KEYIN` that third-party programs call at `$BBE5` [Dig-It, StoneRaiderII.asm, and the 1983 Blitz type-in]. The production build allows up to eight bytes of padding before `ABS` and fails if it cannot place the pair. In the current layout the preceding routine ends immediately before `ABS`. `tests/basic-fixed-entries.test.js` checks the published call. |
-| `$BDC6-$BFE4` | In the current build, the two keyword spelling tables and statement dispatch table end immediately before `ROMEND`. |
-| `$BFE5-$BFEF` | In the current build, eleven contiguous bytes are free. Seven are available through `$BFEB`. The four at `$BFEC-$BFEF` stay free. |
+| `$BDC4-$BFE2` | In the current build, the two keyword spelling tables and statement dispatch table end immediately before `ROMEND`. |
+| `$BFE3-$BFEF` | In the current build, thirteen contiguous bytes are free. Nine are available through `$BFEB`. The four at `$BFEC-$BFEF` stay free. |
 | `$BFF2-$BFFF` | the seven MC6809 hardware vectors (the SAM maps `$FFF2-$FFFF` here [HW]). The preceding word at `$BFF0-$BFF1` is reserved for the HD6309 trap at `$FFF0` on the 6309 CPU options. |
 
 Dig-It installs these operands in its RAM interrupt vectors. Fishy Business and Gridrunner load the same jump instructions from cassette.
@@ -581,6 +583,8 @@ Dig-It installs these operands in its RAM interrupt vectors. Fishy Business and 
 |---|---|---|
 | `$9D3D` | IRQ at `$010C` | On a field interrupt, reads `$FF03` then `$FF02`, increments the 16-bit TIMER at `$0112-$0113`, and executes RTI in 77 cycles. With the field flag clear, it reads `$FF03` and returns in 23 cycles. |
 | `$B469` | FIRQ at `$010F` | Executes RTI in six cycles on a hardware short frame. The observed game runs never took FIRQ. |
+
+Dig-It also calls `$BD41` for its title beep and `$BD52` to sample the joysticks. Both addresses still fall within existing instructions in this layout.
 
 Cold start still installs the ordinary field and cartridge handlers. The ordinary field handler takes 81 cycles after the RAM vector's jump. The tests run Dig-It's stores at the recorded addresses and CLOADM synthetic vector blocks for the two tape titles.
 

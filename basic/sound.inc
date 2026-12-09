@@ -109,9 +109,7 @@ SDWAIT  LDB     2,S
 SD1     DECB
         BNE     SD1
         RTS
-* The two EXP limits and SNFC fill the space before the pinned CLSDEF entry.
-        INCLUDE "expmin.inc"
-        INCLUDE "expmax.inc"
+* SNFC is the last instruction before the pinned CLSDEF entry.
 SNFC    JMP     <ZFCERR
 
 * JOYSTK(n): axis n (0 right x, 1 right y, 2 left x, 3 left y), 0-63 [UM]. JOYSTK(0) reads all four and keeps them;

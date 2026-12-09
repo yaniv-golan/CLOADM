@@ -469,10 +469,10 @@ USPOWT  DEC     ,S
 * EXP(11.5129255) is 100000.00344849, the rounding of t showing in the low digits) [BB bb2 fn-sqr-bits]
 FEXP    LDX     #EXPMAX         ; (no wait: EXP(2) takes 187 fields for 120 passes, the original's 177 [BB bb14b
 *                                time-math])
-        JSR     FCMPM
+        JSR     <<FCMPM-EXPMAX,X
         LBMI    OVERR           ; above 127 ln 2: ?OV ERROR
         LDX     #EXPMIN
-        JSR     FCMPM
+        JSR     <<FCMPM-EXPMIN,X
         LBGT    FZERO           ; below -129 ln 2: 0
 EXP1    JSR     <ZFPRUN           ; t = x / ln 2, kept
         FCB     F_MUL+K_ILN2,F_STO+1,0

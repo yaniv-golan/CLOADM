@@ -7,6 +7,10 @@ POWX    PSHS    B
         LDX     #POWTAB
         LEAX    D,X
         PULS    B,PC
+* Keep both EXP range limits within five-bit indexed reach of FCMPM.
+        INCLUDE "expmin.inc"
+        INCLUDE "expmax.inc"
+
 * FCMPP: compare the scale in slot B with FAC (A and the flags as FCMP: > 0 when FAC is below it)
 * FCMPM: compare the packed number at X with FAC, as FCMP
 FCMPP   BSR     POWX
