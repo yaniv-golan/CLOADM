@@ -87,12 +87,10 @@ for (const [name, edit] of [
 }
 
 {
-  // 5 bytes more before it than the ROM has free, plus the $FF before the pinned entries that a mutant's build can do
-  // without (tools/build-basic.js, PINS; counted from the image as built: the $FF bytes right before CLSDEF and before
-  // the three lead bytes reserved by kbpoll.inc): the code still fits without the table (14 bytes) and below $BFF0, the 6309's trap word,
-  // but no place below $A000 leaves room for the table and the code after it
+  // Grow past the available space, allowing for the padding immediately before either fixed entry.
+  // The mutant still fits below the trap if it omits the 14-byte public table.
   const padBefore = (at) => { let k = 0; while (rom[at - 1 - k - 0x8000] === 0xFF) k++; return k; };
-  const pads = padBefore(symbols.get('CLSDEF')) + padBefore(symbols.get('KBPOLL') - 3);
+  const pads = padBefore(symbols.get('CLSDEF')) + padBefore(symbols.get('KBPOLL'));
   const grow = 0xBFF0 - symbols.get('ROMEND') + 5 + pads;
   const m = buildBasic({ edit: (f, t) => (f === 'd64basic.asm' ? t.replace('        INCLUDE "screen.inc"', `        RMB     ${grow}\n        INCLUDE "screen.inc"`) : t) });
   const end = m.symbols.get('ROMEND');

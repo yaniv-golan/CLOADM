@@ -550,7 +550,7 @@ These are hard rules for everyone who works on this ROM.
 
 * **Size pass 18.** Sharing a return and three table bytes, using the note-table pointer for a two-byte call to MSGET, and initializing the fraction mask with DECA recover six occupied bytes. Five extend the tail. Together with the two bytes previously free after the character-fetch return, the sixth makes a three-byte slot at `$83ED` for Fishy Business. DRAW and PUT each read their first table byte from a branch displacement. The production builder checks those two bytes. The relation table ends on the first keyboard range byte.
 
-* **Size pass 19.** EXP loads each range limit into X before calling the comparison routine. Placing both constants immediately before that routine lets EXP call it using a five-bit offset from X. Each call takes eight E cycles and occupies two bytes. The two EXP calls released two tail bytes. FOUT now uses the same indexed form for its three comparisons with $10^8$ and $10^9$. Moving the scales, conversion routines and floating-point comparison together puts all five operands within reach. The array-size overflow checks share the out-of-memory jump used by the stack-room check. The former jump slot holds ABS. Three bytes immediately before KBPOLL become available, bringing the occupied size to 16,335 bytes.
+* **Size and game entries, package 19.** EXP and FOUT each load X with a scale before comparing it. Keeping the scales within a signed five-bit offset of the comparison routine makes five calls one byte shorter at the same eight E cycles. The array-size and stack-room checks share their out-of-memory jump. Its former slot now holds ABS. Together these changes free eight bytes. Reordering whole routines lets Dig-It call JOYIN directly at `$BD52` and places its 15-byte title-beep routine at `$BD41`. The final image occupies 16,350 bytes.
 
 ## 3. Memory map
 
@@ -571,20 +571,23 @@ At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` 
 | `$A000-$A00D` | the published indirect calls, a word each [DOC pp. 4-5]: every word filled with one of our routines (the table below; `basic/vectbl.inc`). `tools/build-basic.js` puts it in between two routines, before one that nothing runs on into (the instruction before it an `RTS`, `RTI`, `BRA`, `LBRA`, `JMP` or `PULS` of PC) that starts at `$A000` (`SGN` in the current build), so it costs no byte; the build fails if no routine starts there (code that grows below `$A000` then goes in a module after it, as `EDIT` does). A mutant's build (tests only) puts it before the last such routine below `$A000` that its short branches still reach over and the code still fits after, the bytes between left `$FF`, or goes without it |
 | `GFXROOM` | Bytes left `$FF` immediately after the graphics routines, so that they can change size without moving the published jumps' operands. In the current build, the reservation is 8 bytes at `$A440-$A447`. |
 | `$B469` | The production build checks that the game FIRQ return, `GAMEFIR`, stays here. |
-| `$BA77`, `$BA79` | pinned (`basic/clsfill.inc`, placed as `$BBE5` is, below): `CLSDEF`, `LDB #$60`, falling into `CLSB`, `TFR B,A` and `JMP CLSC`: the text screen cleared with B (`$BA79`) or the default (`$BA77`), the cursor home [third-party interface: the CMOC C compiler's Dragon library, `src/stdlib/cls.c:66`, `jsr $BA79 ; takes byte to clear with in B`, and CLS with no argument at `$BA77`; on the original, 512 writes of B to `$0400-$05FF` and `$88-$89` at `$0400` [BB]]. Three free bytes at `$BA74-$BA76` follow the two-byte SOUND error jump and precede this entry. |
-| `$BBE2-$BBE4`, `$BBE5` | Three free bytes precede `KBPOLL`, the pinned `JMP KEYIN` at `$BBE5` called by Dig-It, StoneRaiderII.asm and the 1983 Blitz type-in. `tests/basic-fixed-entries.test.js` checks the public call. |
-| `$BDC4-$BFE2` | In the current build, the two keyword spelling tables and statement dispatch table end immediately before `ROMEND`. |
-| `$BFE3-$BFEF` | In the current build, thirteen contiguous bytes are free. Nine are available through `$BFEB`. The four at `$BFEC-$BFEF` stay free. |
+| `$BA77`, `$BA79` | pinned (`basic/clsfill.inc`, placed as `$BBE5` is, below): `CLSDEF`, `LDB #$60`, falling into `CLSB`, `TFR B,A` and `JMP CLSC`: the text screen cleared with B (`$BA79`) or the default (`$BA77`), the cursor home [third-party interface: the CMOC C compiler's Dragon library, `src/stdlib/cls.c:66`, `jsr $BA79 ; takes byte to clear with in B`, and CLS with no argument at `$BA77`; on the original, 512 writes of B to `$0400-$05FF` and `$88-$89` at `$0400` [BB]]. The PLAY pause handler now ends at this entry. |
+| `$BBE5` | `KBPOLL` is the pinned `JMP KEYIN` called by Dig-It, StoneRaiderII.asm and the 1983 Blitz type-in. `tests/basic-fixed-entries.test.js` checks the public call. |
+| `$BD41-$BD4F` | Dig-It title-beep control entry, `DIGBEEP`. |
+| `$BD50-$BD51` | SOUND and JOYSTK share the jump through the function-call error hook. |
+| `$BD52` | Dig-It joystick entry, `DIGJOY`, at the start of `JOYIN`. |
+| `$BDCD-$BFEB` | In the current build, the two keyword spelling tables and statement dispatch table end immediately before `ROMEND`. |
+| `$BFEC-$BFEF` | All four tail bytes are reserved. The spendable tail is exhausted. |
 | `$BFF2-$BFFF` | the seven MC6809 hardware vectors (the SAM maps `$FFF2-$FFFF` here [HW]). The preceding word at `$BFF0-$BFF1` is reserved for the HD6309 trap at `$FFF0` on the 6309 CPU options. |
 
-Dig-It installs these operands in its RAM interrupt vectors. Fishy Business and Gridrunner load the same jump instructions from cassette.
+Dig-It calls the two game entries below and installs the two interrupt handlers in its RAM vectors. Fishy Business and Gridrunner load the same interrupt jumps from cassette.
 
-| Fixed address | RAM vector | Measured entry-to-return behavior |
+| Fixed address | How the game enters | Measured behavior |
 |---|---|---|
 | `$9D3D` | IRQ at `$010C` | On a field interrupt, reads `$FF03` then `$FF02`, increments the 16-bit TIMER at `$0112-$0113`, and executes RTI in 77 cycles. With the field flag clear, it reads `$FF03` and returns in 23 cycles. |
 | `$B469` | FIRQ at `$010F` | Executes RTI in six cycles on a hardware short frame. The observed game runs never took FIRQ. |
-
-Dig-It also calls `$BD41` for its title beep and `$BD52` to sample the joysticks. Both addresses still fall within existing instructions in this layout.
+| `$BD41` | JSR, title beep | Reads `$FF01` and writes its value AND `$B7`, then reads `$FF03` and writes its value AND `$F7`. A holds the second result. B, X, Y and DP survive. U ends at `$FF05`. Uses only its stack frame. 56 E cycles, 64 with the caller's JSR. |
+| `$BD52` | JSR, joystick sample | JOYIN writes the four axis bytes in order to `$015A-$015D`. The first scan takes 9,280 E and a steady scan takes 1,220 E. One field interrupt through the game vector gives 1,320 E. The original observations were 9,176, 1,216 and 1,316 E respectively. This entry shares BASIC's existing scan and settling delay. |
 
 Cold start still installs the ordinary field and cartridge handlers. The ordinary field handler takes 81 cycles after the RAM vector's jump. The tests run Dig-It's stores at the recorded addresses and CLOADM synthetic vector blocks for the two tape titles.
 
@@ -677,13 +680,13 @@ black-box case (`VARPTR` then `PEEK` of five bytes) and changed to match if it d
 | `interp.inc` | the main loop: direct mode, statement dispatch, `CHRGET`, `END`, `STOP`, `CONT`, `REM`, `DATA` when run, `TRON` / `TROFF`, `GOTO`, `GOSUB` / `RETURN`, `RUN`, `NEW`, `CLS` |
 | `program.inc` | finding, storing, replacing and deleting lines; `NEW`; `LIST` and `DEL` (and their range); `RENUM`; uncrunching keywords |
 | `crunch.inc` | crunching a typed line to tokens |
-| `vars.inc` | finding and creating variables, arrays, `DIM`, `LET` |
+| `vars.inc` | finding and creating variables, arrays, `DIM`, `LET`, `ABS` |
 | `expr.inc` | the expression evaluator: precedence, relations, `NOT` / `AND` / `OR`, `&H` / `&O`, function dispatch, type checks, integer conversions |
 | `strings.inc` | temporary descriptors, string space allocation and garbage collection, literals, joining, comparison |
 | `print.inc` | `PRINT` (`;`, `,`, `TAB(`, `@`), `?`, `PRINT #-1` |
 | `flow.inc` | `IF` / `THEN` / `ELSE`, `FOR` / `NEXT`, `ON ... GOTO/GOSUB` |
 | `strfunc.inc` | `LEN`, `ASC`, `CHR$`, `LEFT$`, `RIGHT$`, `MID$`, `STR$`, `VAL`, `INSTR`, `STRING$`, `HEX$`, `INKEY$`, `CLEAR` |
-| `mathfn.inc` | `INT`, `FIX`, `ABS`, `SGN`, `SQR`, `LOG`, `EXP`, `SIN`, `COS`, `TAN`, `ATN`, `^`, `RND` (constants: the generated `mathconst.inc`) |
+| `mathfn.inc` | `INT`, `FIX`, `SGN`, `LOG`, `SIN`, `COS`, `TAN`, `ATN`, `^`, `RND` (constants: the generated `mathconst.inc`) |
 | `misc.inc` | `PEEK`, `POKE`, `EXEC`, `USR` / `DEF USR`, `DEF FN` / `FN`, `VARPTR`, `MEM`, `POS`, `TIMER` |
 | `io.inc` | `READ` / `DATA` / `RESTORE`, `INPUT`, `LINE INPUT` (and from the tape, `#-1`) |
 | `using.inc` | `PRINT USING` |
@@ -699,10 +702,10 @@ black-box case (`VARPTR` then `PEEK` of five bytes) and changed to match if it d
 | `mini.inc` | the command-string reader `DRAW` and `PLAY` share: characters, numbers, `=var;`, `X var$;` (P2, section 6) |
 | `draw.inc` | `DRAW` |
 | `getput.inc` | `GET`, `PUT` and their actions |
-| `sound.inc` | the tone loop (a cycle-exact square wave, its length counted in cycles), `SOUND`, `AUDIO`, `JOYSTK` (section 7 there) |
-| `play.inc` | `PLAY`: its commands, the note table and the length arithmetic; `PLAY`'s defaults, set by `CLRVAR` |
+| `sound.inc` | `EXP`, `SOUND`, `AUDIO`, `LLIST`, `JOYSTK` and both Dig-It entries (section 7 there) |
+| `play.inc` | `PLAY`, its commands, the tone loop and `SQR`; `PLAY`'s defaults, set by `CLRVAR` |
 | `edit.inc` | `EDIT` [BB bb10 stmt-edit; bb11-bb13c, section 11 row 70]; after `$A000`, so code added to it never moves the routine at `$A000` (section 3) |
-| `printer.inc` | LLIST, `PRINT #-2` and the printer routine `PRTOUT` [BB bb11 stmt-printer2]; after `$A000` for the same reason |
+| `printer.inc` | `PRINT #-2` and the printer routine `PRTOUT` [BB bb11 stmt-printer2]; after `$A000` for the same reason |
 
 Statements and functions that belong to P2 (graphics, sound, joysticks) exist in the keyword table from the start, so
 programs crunch and list correctly, and give `?FC ERROR` (to be decided, open question 6) until P2 implements them.

@@ -23,6 +23,72 @@ PVDEF   EQU     58              ; the default volume: the levels 46 and 17 (V15 
 PPER    EQU     3460            ; a pause's period: four writes of the middle level, the sound left on [BB bb2 snd-play-length
 *                                 pause4, pause8, pause16: a write every 865 cycles or so through the pause]
 
+PLCOUNT EQU     USKIND
+PLDIVIS EQU     USEXP
+
+* TONE: PLAY period D, X positive fields, levels in U (high, low). Two equal eight-cycle
+* delay loops and one fine loop give P = TOVH + 16k + 5(j+1). For n = P - TOVH, j = (13n-1) & 15
+* because 5 x 13 = 1 mod 16. The shortest PLAY period leaves a positive k.
+* U addresses k (0-1), the levels (2-3), j (4), the field deadline (5-6) and the saved period (7-8).
+* When the field deadline passes the period still completes; PYEND then sets the idle high level.
+TONE    PSHS    D
+        TFR     X,D
+        ADDD    TIMER
+        PSHS    D               ; the end
+        LDD     2,S
+        SUBD    #TOVH
+        TFR     D,X             ; n
+        LDA     #13
+        MUL
+        DECB
+        ANDB    #15             ; j
+        PSHS    B
+        INCB
+        LDA     #5
+        MUL
+        PSHS    D               ; 5 (j + 1)
+        TFR     X,D
+        SUBD    ,S++
+        LSRA
+        RORB
+        LSRA
+        RORB
+        LSRA
+        RORB
+        LSRA
+        RORB                    ; k
+        PSHS    U               ; the levels
+        PSHS    D
+        TFR     S,U
+        LDY     #PIA1A
+* one period: 23 + 5 + 20 + 19 = 67 cycles, TOVH, besides the delay loops' passes. The interrupt is held off from
+* reading TIMER to the first level's write, so a field that ends the note never lengthens a period that is completed.
+TN1     LDA     #VMID           ; 2  the middle
+        STA     ,Y              ; 4
+        LDA     2,U             ; 5  the first level
+        STA     ,Y              ; 4
+        ANDCC   #$EF            ; 3
+        LDX     ,U              ; 5
+TN1A    LEAX    -1,X            ; 5
+        BNE     TN1A            ; 3
+        LDB     4,U             ; 5
+TN1B    DECB                    ; 2  (j + 1 passes)
+        BPL     TN1B            ; 3
+        LDA     #VMID           ; 2  the middle
+        STA     ,Y              ; 4
+        LDA     3,U             ; 5  the second level
+        STA     ,Y              ; 4
+        LDX     ,U              ; 5
+TN2     LEAX    -1,X            ; 5
+        BNE     TN2             ; 3
+        ORCC    #$10            ; 3
+        LDD     TIMER           ; 6  (TIMER is at $0112, out of the direct page)
+        SUBD    5,U             ; 7
+        BMI     TN1             ; 3
+        LEAS    9,S
+        ANDCC   #$EF
+        RTS
+
 PLAY    JSR     MSSTR
         JSR     SNDDAC
 PY0     JSR     MSCMD           ; (X var$; is run there; nothing of ours stays on the stack between commands)
@@ -36,6 +102,26 @@ PY3     LEAX    -3,X
         BNE     PY3
 PY4     JSR     [-2,X]
         BRA     PY0
+
+* P n: a pause of length 1/n [UM], without the length's dots [OWN]: a tone of period PPER with both halves at the
+* middle level, so nothing is heard and the sound stays on [BB bb2 snd-play-length
+* pause4: a pause and the note after it are one run]
+PYP     BSR     PBYTE
+        BEQ     PFC
+        CLRA
+        LBSR    PLDUR
+        LDU     #VMID*256+VMID
+        LDD     #PPER
+        JMP     TONE
+
+PYV     BSR     PBYTE           ; V 0-31: the levels 31 + V and 31 - V; V0 silent [UM 1-31; BB bb2 snd-play-volume]
+        CMPB    #31
+        BHI     PFC
+        ASLB
+        ASLB
+        STB     <PLVOL
+        RTS
+
 * O n, O+, O-: the octave 1-5
 PYO     JSR     MSGET
         BCS     PYO1
@@ -57,85 +143,7 @@ PYO2    DECB
         INCB
         STB     <PLOCT
         RTS
-* L n (1-255) and its dots; T n (1-255); V n
-PYL     BSR     PBYTE
-        BEQ     PFC
-        STB     <PLLEN
-        CLRB                    ; the dots that follow
-PDT1    JSR     MSGET           ; (keeps B)
-        BCS     PDT3
-        CMPA    #'.'
-        BNE     PDT2
-        CMPB    #8              ; one more dot, up to 8: each adds half the last part, nothing after 8 halvings, so
-        ADCB    #0              ;   more change nothing; uncapped, 129 dots to 255 added nothing and 256 wrapped to 0 [OWN]
-        BRA     PDT1
-PDT2    JSR     MSBACK
-PDT3    STB     PLDOT
-        RTS
-PYT     BSR     PTNUM
-        BEQ     PFC
-        STB     <PLTMP
-        RTS
-PYV     BSR     PBYTE           ; V 0-31: the levels 31 + V and 31 - V; V0 silent [UM 1-31; BB bb2 snd-play-volume]
-        CMPB    #31
-        BHI     PFC
-        ASLB
-        ASLB
-        STB     <PLVOL
-        RTS
 
-* P n: a pause of length 1/n [UM], without the length's dots [OWN]: a tone of period PPER with both halves at the
-* middle level, so nothing is heard and the sound stays on [BB bb2 snd-play-length
-* pause4: a pause and the note after it are one run]
-PYP     BSR     PBYTE
-        BEQ     PFC
-        CLRA
-        LBSR    PLDUR
-        LDU     #VMID*256+VMID
-        LDD     #PPER
-        JMP     TONE
-* NEGD: signed negation in D.
-NEGD    COMA
-        COMB
-        ADDD    #1
-        RTS
-
-* This routine boundary also leaves room to place the fixed keyboard entry
-* when a preceding routine grows in a mutation build.
-* PBYTE: a number 0-255 into B, Z set for 0 (?FC ERROR if there is none, or for a value out of range)
-PBYTE   JSR     MSNUM
-        BCS     PFC
-PNUMOK  TSTB
-        RTS
-
-* Keep the ordinary numeric O and T paths at PBYTE's cycle count. Only a
-* missing number can introduce a relative operator [BB bb16].
-PONUM   JSR     MSNUM
-        BCC     PNUMOK
-        LDX     #PLOCT
-        BRA     PREL
-* EXEC calls the supplied or saved machine-code address. A zero address is ?FC.
-EXEC    BEQ     EXC1
-        JSR     EVADR
-        STD     <EXECAD
-EXC1    LDX     <EXECAD
-        BEQ     UNIMPL          ; 0 POKEd into $9D-$9E: not run [OWN]
-        JSR     ,X
-        JMP     <ZCHRGOT
-
-* The two already-invalid edge spellings keep their 29-cycle error path.
-* Give middle-octave errors time to recover the keyboard field phase. At O3
-* the additional 800 cycles preserve the length of the following bb16 note.
-PYBAD   LDA     >PLOCT
-        DECA
-        ANDA    #3
-        LDB     #80
-        MUL
-        INCB
-PYERRWT DECB
-        BNE     PYERRWT
-PFC     LBSR    PYEND
-UNIMPL  JMP     <ZFCERR
 PTNUM   JSR     MSNUM
         BCC     PNUMOK
         LDX     #PLTMP
@@ -151,9 +159,63 @@ PREL    JSR     SNDOFF
         BNE     PFC
         LSRB
         RTS
-PDBL    ASLB
+
+* The two already-invalid edge spellings keep their 29-cycle error path.
+* Give middle-octave errors time to recover the keyboard field phase. At O3
+* the additional 800 cycles preserve the length of the following bb16 note.
+PYBAD   LDA     >PLOCT
+        DECA
+        ANDA    #3
+        LDB     #80
+        MUL
+        INCB
+PYERRWT DECB
+        BNE     PYERRWT
+PFC     LBSR    PYEND
+UNIMPL  JMP     <ZFCERR
+
+* PBYTE: a number 0-255 into B, Z set for 0 (?FC ERROR if there is none, or for a value out of range)
+PBYTE   JSR     MSNUM
         BCS     PFC
-PYRET   RTS
+PNUMOK  TSTB
+        RTS
+
+* L n (1-255) and its dots; T n (1-255); V n
+PYL     BSR     PBYTE
+        BEQ     PFC
+        STB     <PLLEN
+        CLRB                    ; the dots that follow
+PDT1    JSR     MSGET           ; (keeps B)
+        BCS     PDT3
+        CMPA    #'.'
+        BNE     PDT2
+        CMPB    #8              ; one more dot, up to 8: each adds half the last part, nothing after 8 halvings, so
+        ADCB    #0              ;   more change nothing; uncapped, 129 dots to 255 added nothing and 256 wrapped to 0 [OWN]
+        BRA     PDT1
+PDT2    JSR     MSBACK
+PDT3    STB     PLDOT
+        RTS
+
+* EXEC calls the supplied or saved machine-code address. A zero address is ?FC.
+EXEC    BEQ     EXC1
+        JSR     EVADR
+        STD     <EXECAD
+EXC1    LDX     <EXECAD
+        BEQ     UNIMPL          ; 0 POKEd into $9D-$9E: not run [OWN]
+        JSR     ,X
+        JMP     <ZCHRGOT
+
+* Keep the ordinary numeric O and T paths at PBYTE's cycle count. Only a
+* missing number can introduce a relative operator [BB bb16].
+PONUM   JSR     MSNUM
+        BCC     PNUMOK
+        LDX     #PLOCT
+        BRA     PREL
+
+PYT     BSR     PTNUM
+        BEQ     PFC
+        STB     <PLTMP
+        RTS
 
 * Keyboard bit masks. The final $80 is the immediate SUBA opcode at PYLN.
 BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40
@@ -170,18 +232,11 @@ PYN     BSR     PBYTE
         BHI     PFC
         INCB
         BRA     PYNOTE
-PYLET   LDX     #NTLET
-        LDB     A,X
-        JSR     <<MSGET-NTLET,X  ; X points at the seven note letters
-        BCS     PYNOTE
-        CMPA    #'-'
-        BEQ     PYFL
-        CMPA    #'#'
-        BEQ     PYSH
-        CMPA    #'+'
-        BEQ     PYSH
-        JSR     MSBACK
-        BRA     PYNOTE
+
+PDBL    ASLB
+        BCS     PFC
+PYRET   RTS
+
 PYFL    DECB
         DECB
 PYSH    INCB
@@ -238,9 +293,44 @@ PYN5    SUBB    2,S             ; y's remainder on the grid
         PULS    D
         JMP     TONE
 
-* PLDUR and PLDTWO use these workspace bytes in printer.inc.
-PLCOUNT EQU     USKIND
-PLDIVIS EQU     USEXP
+PYLET   LDX     #NTLET
+        LDB     A,X
+        JSR     <<MSGET-NTLET,X  ; X points at the seven note letters
+        BCS     PYNOTE
+        CMPA    #'-'
+        BEQ     PYFL
+        CMPA    #'#'
+        BEQ     PYSH
+        CMPA    #'+'
+        BEQ     PYSH
+        JSR     MSBACK
+        BRA     PYNOTE
+
+* PLDUR borrows USKIND and USEXP during the call. MSDEP and MSPTR stay live.
+PLDUR   STA     <PLCOUNT
+        LDA     <PLTMP
+        MUL
+        STD     <PLDIVIS
+        LDD     #PLAYW-1
+        LDX     #0
+PLDIV   LEAX    1,X
+        SUBD    <PLDIVIS
+        BCC     PLDIV
+        TFR     X,D
+        LDA     <PLCOUNT
+        CMPA    #2
+        BEQ     PLDTWO
+        TFR     B,A
+PLD3    DEC     >PLCOUNT        ; seven cycles as for the former stack counter
+        BMI     PLD4
+        LSRA
+        STA     <PLDIVIS
+        ADDB    <PLDIVIS
+        BCC     PLD3
+PLDCAP  LDB     #255
+PLD4    CLRA
+PLD5    TFR     D,X
+        RTS
 
 * PYEND: sound off, then the volume's high level on the DAC, unheard: where the next sound starts from [BB bb2
 * snd-audio: sound off after PLAY; snd-play-volume v1, v0: the next PLAY starts from the last one's high level]

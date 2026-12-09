@@ -14,9 +14,10 @@ function refuse(file, transform, message) {
   } }), { message });
 }
 
-// GAMEIRQ and GAMEFIR export the displaced address. Placement rejects the ±1 edits to CLSDEF and KBPOLL.
+// The game pins export the displaced address. Placement rejects the ±1 edits to CLSDEF and KBPOLL.
 for (const [pin, file, address, placed] of [
   ['GAMEIRQ', 'gfx.inc', 0x9D3D, false], ['GAMEFIR', 'fp.inc', 0xB469, false],
+  ['DIGBEEP', 'sound.inc', 0xBD41, false], ['DIGJOY', 'sound.inc', 0xBD52, false],
   ['CLSDEF', 'clsfill.inc', 0xBA77, true], ['KBPOLL', 'kbpoll.inc', 0xBBE5, true],
 ]) {
   for (const offset of [-1, 1]) {
@@ -48,5 +49,5 @@ for (const label of ['DRLET', 'GPACT']) {
   assert.throws(() => buildBasic({ checks: 'production', edit: (name, source) => source.replace(alias, '$1') }),
     { message: `basic: ${label} has the wrong shared branch displacement` });
 }
-console.log('basic production checks: four pins at ±1, three cassette return tags, one DRAW sign and both shared branch bytes refused');
+console.log('basic production checks: six pins at ±1, three cassette return tags, one DRAW sign and both shared branch bytes refused');
 console.log('all production layout checks passed');

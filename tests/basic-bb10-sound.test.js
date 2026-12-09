@@ -96,18 +96,18 @@ function mutantImage(file, from, to) {
 }
 const lateRefresh = mutantImage('sound.inc', 'LDY     TIMER\nSDCHECK', 'LDY     TIMER\n        NOP\nSDCHECK');
 check('two extra cycles on a field change break the SOUND residual', fieldResidual(replayCase(lateRefresh, sound).sounds).some((v) => v !== 13));
-const floor = mutantImage('printer.inc', 'LDD     #PLAYW-1\n        LDX     #0', 'LDD     #PLAYW\n        LDX     #$FFFF');
+const floor = mutantImage('play.inc', 'LDD     #PLAYW-1\n        LDX     #0', 'LDD     #PLAYW\n        LDX     #$FFFF');
 check('rounding down breaks the recorded bb12 durations or write counts', !durationsAgree(floor));
 // Every note one field longer: the comparison above must turn red. T255's own length check cannot see it: a note
 // shorter than a field lasts anything from a few cycles to a field and a period by its phase, so one within a field of
 // the original's (its tolerance) and one a field longer overlap; here the mutant's T255 lasts 19,358 cycles, within a
 // field and a period of a one-field note. The other windows' lengths are what catch it.
-const longer = replayCase(mutantImage('printer.inc', 'LDD     #PLAYW-1\n        LDX     #0', 'LDD     #PLAYW-1\n        LDX     #1'), lengths);
+const longer = replayCase(mutantImage('play.inc', 'LDD     #PLAYW-1\n        LDX     #0', 'LDD     #PLAYW-1\n        LDX     #1'), lengths);
 const longerBad = lengthsDiffs(longer).filter((l) => / length \d+ vs \d+ cycles$/.test(l));
 check('a note one field longer breaks the snd-play-length comparison by its lengths', longerBad.length > 0, longerBad.length + ' windows');
 mutants([
   ['a pause written four times as often', 'play.inc', 'PPER    EQU     3460 ', 'PPER    EQU     865 ', 'snd-play-length'],
-  ['a tone written twice a period (no middle level)', 'sound.inc', 'TN1     LDA     #VMID           ; 2  the middle\n        STA     ,Y              ; 4', 'TN1     LDA     #VMID           ; 2  the middle\n        NOP\n        NOP', 'snd-play-dac'],
+  ['a tone written twice a period (no middle level)', 'play.inc', 'TN1     LDA     #VMID           ; 2  the middle\n        STA     ,Y              ; 4', 'TN1     LDA     #VMID           ; 2  the middle\n        NOP\n        NOP', 'snd-play-dac'],
 ]);
 const total = tally();
 console.log(`\n${total.n - total.fail}/${total.n} passed`);

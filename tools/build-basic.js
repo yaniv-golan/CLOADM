@@ -79,8 +79,10 @@ const SAME = (file, text) => text;
 const PINS = [
   { label: 'GAMEIRQ', addr: 0x9D3D },
   { label: 'GAMEFIR', addr: 0xB469 },
+  { label: 'DIGBEEP', addr: 0xBD41 },
+  { label: 'DIGJOY', addr: 0xBD52 },
   { label: 'CLSDEF', file: 'clsfill.inc', addr: 0xBA77, lead: 0, slack: 8 },
-  { label: 'KBPOLL', file: 'kbpoll.inc', addr: 0xBBE5, lead: 3, slack: 8 },
+  { label: 'KBPOLL', file: 'kbpoll.inc', addr: 0xBBE5, lead: 0, slack: 8 },
 ];
 
 function buildBasic({ defines = {}, edit = SAME, checks } = {}) {
@@ -124,7 +126,7 @@ function buildBasic({ defines = {}, edit = SAME, checks } = {}) {
   // has one starting at $A000, so the table costs no byte; the build fails if it no longer does (then a module or a
   // routine moves). A mutant's build (edit given: tests only) takes the last such place below $A000 that a short
   // branch still reaches over and the code still fits after, the bytes up to $A000 left $FF, or else no table.
-  const tail = (pin) => ({ file: 'printer.inc', line: 0, text: `        INCLUDE "${pin.file}"` });   // (the last module before the generated tables and the vectors)
+  const tail = (pin) => ({ file: 'tokens.inc', line: 1, text: `        INCLUDE "${pin.file}"` });   // before generated tables, in every source revision
   const placedPins = PINS.filter((pin) => pin.file);
   const tails = placedPins.map(tail);
   const first = assemble(tails);
@@ -165,10 +167,7 @@ function buildBasic({ defines = {}, edit = SAME, checks } = {}) {
     img = image(res);
   } else {
     const room = 0xBFF0 - 14 - first.symbols.get('ROMEND');     // the gap and the table must fit below the vectors
-    // A routine starting exactly at the published table needs no alignment bytes. Try that
-    // placement even when the added code reaches the trap word, so the reserved-word check
-    // sees the actual address instead of the fallback image with its public table omitted.
-    for (const at of places.filter((x) => 0xA000 - x.addr <= Math.max(0, room))) {
+    for (const at of places.filter((x) => 0xA000 - x.addr <= room)) {
       const r = assemble([table(at), ...tails]);
       if (!r.ok) continue;
       try { img = image(r); } catch (e) { continue; }
@@ -185,7 +184,9 @@ function buildBasic({ defines = {}, edit = SAME, checks } = {}) {
   placedPins.forEach((pin, k) => {
     const rest = placedPins.slice(k + 1).map(tail);
     // The module may reserve lead bytes before its fixed public entry.
-    const start = pin.addr - pin.lead;
+    const firstByte = mutant && first.listing.find(l => l.file === pin.file && l.bytes?.length);
+    const lead = firstByte ? first.symbols.get(pin.label) - firstByte.addr : pin.lead;
+    const start = pin.addr - lead;
     const at = routines(res.listing, [...tableIns, ...pinIns]).find((p) => p.addr <= start && start - p.addr <= pin.slack && p.file !== 'vectbl.inc');
     const here = at ? { file: at.file, line: at.line, text: `        RMB     ${start - at.addr}\n        INCLUDE "${pin.file}"` } : null;
     if (here) {
