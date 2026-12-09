@@ -14,7 +14,7 @@ function refuse(file, transform, message) {
   } }), { message });
 }
 
-// Leave the real instruction in place under a fresh label. Only the address exported by the pin moves.
+// GAMEIRQ and GAMEFIR export the displaced address. Placement rejects the ±1 edits to CLSDEF and KBPOLL.
 for (const [pin, file, address, placed] of [
   ['GAMEIRQ', 'gfx.inc', 0x9D3D, false], ['GAMEFIR', 'fp.inc', 0xB469, false],
   ['CLSDEF', 'clsfill.inc', 0xBA77, true], ['KBPOLL', 'kbpoll.inc', 0xBBE5, true],
