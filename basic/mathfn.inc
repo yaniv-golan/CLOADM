@@ -6,15 +6,79 @@
 
 
         INCLUDE "mathpacked.inc"
-* EXP2TAB ends in the 1 at POWTAB. FIN and FOUT need four scales.
-* Give each scale a slot; POWX's indexing and its timing stay the same.
-POWTAB  FCB     $81,$00,$00,$00,$00
-FPTEN   FCB     $84,$20,$00,$00,$00
-FP1E8   FCB     $9B,$3E,$BC,$20,$00
-FP1E9   FCB     $9E,$6E,$6B,$28,$00
-P_E8    EQU     (FP1E8-POWTAB)/5
-P_E9    EQU     (FP1E9-POWTAB)/5
-FPONE   EQU     POWTAB          ; 1
+* GIVABF: FAC = D, a signed 16-bit integer
+GIVABF  CLR     <FACSGN
+        TSTA
+        BPL     GIV1
+        COM     <FACSGN
+        JSR     NEGD
+* GIV1: FAC = the unsigned 16-bit integer in D, with the sign FACSGN already holds
+GIV1    STD     <FACM
+        CLR     <FACM+2
+        CLR     <FACM+3
+        LDA     #128+16
+FLT1    STA     <FACEXP
+        CLR     <FACEXT
+        JMP     NORM
+
+* FPNX10: FACM = FACM x 10 + A (32 bits), a byte at a time from the last, the carry on the stack. First it waits
+* as long as the original takes for a digit beyond what ours takes [BB bb10 time-literals, time-ops: X=1 to X=655361,
+* VAL and READ of 32767 and 1]: nothing while the number so far is 0, FIZERO steps of 5 cycles for a 0, and for
+* another digit FIDLY less FIBYT for each byte of the number so far that is 0 (from its top), plus FINRM for each
+* place the digit is below 8 (1: three, 2-3: two, 4-7: one)
+FIDLY   EQU     158             ; a digit's wait (FPNX10), in steps of 5 cycles: see there
+FIBYT   EQU     12
+FINRM   EQU     15
+FIZERO  EQU     109
+FIDP    EQU     40
+FIFST   EQU     22
+FPNX10  LDX     <FACM+2
+        BNE     FPW0
+        LDX     <FACM
+        BNE     FPW0
+        LDB     #FIFST          ; 0 so far: the digit is the number, after FIFST steps
+FPF1    DECB
+        BNE     FPF1
+        STA     <FACM+3
+        CLRA
+        RTS
+FPW0    LDX     #FACM
+        LDB     #FIDLY
+FPW1    TST     ,X+
+        BNE     FPW2
+        SUBB    #FIBYT
+        BRA     FPW1
+FPW2    TST     <FPDP           ; after the point, FIDP steps less
+        BEQ     FPW2A
+        SUBB    #FIDP
+FPW2A   TSTA
+        BNE     FPW3
+        LDB     #FIZERO
+FPW3    PSHS    A
+FPW4    BEQ     FPN1            ; (a 0, or 8 or more)
+        CMPA    #8
+        BHS     FPN1
+        ADDB    #FINRM
+        ASLA
+        BRA     FPW4
+FPN1    LDX     <FACM           ; preserve comparison time near the 32-bit digit boundary
+        CMPX    #$1999
+        BNE     FPWAIT
+        ADDB    #3
+        ABX                     ; 20 cycles at the boundary, then X is reloaded
+FPWAIT  DECB
+        BNE     FPWAIT
+        LDX     #FACM+4         ; the saved digit becomes the carry slot
+FPX1    LDA     ,-X
+        LDB     #10
+        MUL
+        ADDB    ,S
+        ADCA    #0
+        STB     ,X
+        STA     ,S
+        CMPX    #FACM
+        BNE     FPX1
+        PULS    A,PC
 
 * MSNAME: MSVAR's PTRGET, for a name in a DRAW or PLAY string that starts with a letter; anything else there (X=Q$;)
 * is ?FC ERROR, as every other fault in the string, not PTRGET's ?SN [BB bb16 draw-equals-substrings].
@@ -50,7 +114,6 @@ K_PIO2  EQU     (PIO2-FPCON)/5+8
 K_PIO6  EQU     (PIO6-FPCON)/5+8
 K_M1    EQU     (FPM1-FPCON)/5+8
 K_HALF  EQU     (FPHALF-FPCON)/5+8
-K_ONE   EQU     (FPONE-FPCON)/5+8
 FPRUN   PULS    U
 FPR1    LDB     ,U+
         BEQ     FPR3

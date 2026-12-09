@@ -429,36 +429,3 @@ FD6     LDD     <PROD+1
         LDA     <PROD+5
         STA     <FACEXT
         LBRA    FM5
-
-* FCMP: compare ARG with FAC (FAC rounded first). A = $FF if ARG < FAC, 0 if equal, 1 if ARG > FAC; the flags
-* as after TSTA.
-* (B holds a sign: negative gives $FF, the less-than answer. Uses X.)
-FCMP    JSR     ROUND
-        LDB     <ARGSGN
-        LDA     <ARGEXP
-        BNE     FC1
-        LDA     <FACEXP         ; ARG is 0: the answer is the opposite of FAC's sign
-        BEQ     FCEQ            ; (both 0: A is 0)
-        LDB     <FACSGN
-        BRA     FCINV
-FC1     LDA     <FACEXP
-        BEQ     FCSA            ; FAC is 0: the answer is ARG's sign
-        CMPB    <FACSGN
-        BNE     FCSA            ; different signs: ARG's too
-        LDA     <ARGEXP         ; the same sign: compare the magnitudes
-        CMPA    <FACEXP
-        BNE     FC2
-        LDX     <ARGM
-        CMPX    <FACM
-        BNE     FC2
-        LDX     <ARGM+2
-        CMPX    <FACM+2
-        BEQ     FCEQ0
-FC2     BHI     FCSA            ; |ARG| > |FAC|: ARG's sign; below it, the opposite
-FCINV   COMB
-FCSA    SEX
-        BRN     *
-        ORA     #1
-        RTS
-FCEQ0   CLRA
-FCEQ    RTS

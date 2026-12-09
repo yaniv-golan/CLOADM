@@ -101,7 +101,7 @@ for (const [what, from, to] of [['PMODE 1', '$60,12*8+4,$23,$C0', '$60,12*8+4,$2
 {
   const nopAt = (at) => {
     try {
-      const m = buildBasic({ edit: (f, t) => (f === 'd64basic.asm'
+      const m = buildBasic({ checks: 'production', edit: (f, t) => (f === 'd64basic.asm'
         ? t.replace('ROMEND  RMB     0', `        RMB     ${at - b.symbols.get('ROMEND')}\n        NOP\nROMEND  RMB     0`) : t) });
       return m.rom[at - 0x8000] === 0x12 ? 'built' : 'misplaced';
     } catch (e) { return e.message; }

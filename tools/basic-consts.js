@@ -81,9 +81,8 @@ function mathConstsInc(separateLimits = false) {
   if (!separateLimits) return body;
   // The active table starts CIRCLE's first (zero) word on the last two bytes
   // of the packed zero. The frozen replay uses the earlier contiguous tables.
-  const active = [...out.slice(sineEnd, zeroEnd), 'SINTAB  EQU     *-2', sineInc(true),
-    ...out.slice(zeroEnd), ...expOut].join('\n') + '\n';
-  return { 'mathconst.inc': body, 'mathpacked.inc': active, 'sinser.inc': out.slice(0, sineEnd).join('\n'),
+  const active = [...out.slice(sineEnd, zeroEnd), 'SINTAB  EQU     *-2', sineInc(true)].join('\n') + '\n';
+  return { 'mathconst.inc': body, 'mathpacked.inc': active, 'mathscales.inc': [...out.slice(zeroEnd), ...expOut].join('\n') + '\n', 'sinser.inc': out.slice(0, sineEnd).join('\n'),
     'expmax.inc': max, 'expmin.inc': min };
   
 }

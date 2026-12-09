@@ -1,7 +1,7 @@
 // Run: node tests/basic-ram-cloadm.test.js
 //
 // The clean-room BASIC's speed by bb8 cas-cloadm2's two PEEK loops [BB 2026-11-26]: the case as typed, loops A and B
-// never faster than the original's record and at most 1% slower, and mutants of FIN's wait for a digit (fpconv.inc)
+// never faster than the original's record and at most 1% slower, and mutants of FIN's wait for a digit (mathfn.inc)
 // that must each take a loop out of that (tests/basic-ram.test.js says more).
 const { check, tally, built, real, caseText, mutant, runCase } = require('./basic/basic-ram-lib.js');
 

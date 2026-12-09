@@ -12,9 +12,9 @@ const { cases, mutants, tally } = require('./basic/basic-timing-lib.js');
 
 cases(['time-literals']);
 mutants([
-  ['a digit waits a tenth less', 'time-literals', 'fpconv.inc', 'LDB     #FIDLY\nFPW1', 'LDB     #FIDLY*9/10\nFPW1'],
-  ['a 0 does not wait', 'time-literals', 'fpconv.inc', 'LDB     #FIZERO', 'LDB     #1'],
-  ['a digit\'s wait does not hang on its bits', 'time-literals', 'fpconv.inc', 'ADDB    #FINRM', 'ADDB    #0'],
+  ['a digit waits a tenth less', 'time-literals', 'mathfn.inc', 'LDB     #FIDLY\nFPW1', 'LDB     #FIDLY*9/10\nFPW1'],
+  ['a 0 does not wait', 'time-literals', 'mathfn.inc', 'LDB     #FIZERO', 'LDB     #1'],
+  ['a digit\'s wait does not hang on its bits', 'time-literals', 'mathfn.inc', 'ADDB    #FINRM', 'ADDB    #0'],
   ['the places\' quotient does not wait for its 1s', 'time-literals', 'fp.inc', '        BEQ     FD4A', '        BRA     FD4A'],
 ]);
 const total = tally();

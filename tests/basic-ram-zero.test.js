@@ -1,6 +1,6 @@
 // Run: node tests/basic-ram-zero.test.js
 //
-// The mutants of the clean-room BASIC's wait for a 0 in a number (FIN, fpconv.inc): a tenth more and a tenth less,
+// The mutants of the clean-room BASIC's wait for a 0 in a number (FIN, mathfn.inc): a tenth more and a tenth less,
 // each of which must take one of ram-pointers2's eight timing loops out of the original's count .. +2 fields
 // (tests/basic-ram-loops.test.js checks the loops themselves; tests/basic-ram.test.js says more).
 const { tally, loopMutants } = require('./basic/basic-ram-lib.js');

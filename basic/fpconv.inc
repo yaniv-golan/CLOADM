@@ -1,5 +1,58 @@
 * ---------------- numbers to and from text, and integers ----------------
 
+* FOUT and EXP load X with these scales and call FCMPM through a five-bit offset.
+        INCLUDE "mathscales.inc"
+* EXP2TAB ends in the 1 at POWTAB. FIN and FOUT need four scales.
+* Give each scale a slot; POWX's indexing and its timing stay the same.
+POWTAB  FCB     $81,$00,$00,$00,$00
+FPTEN   FCB     $84,$20,$00,$00,$00
+FP1E8   FCB     $9B,$3E,$BC,$20,$00
+FP1E9   FCB     $9E,$6E,$6B,$28,$00
+P_E8    EQU     (FP1E8-POWTAB)/5
+P_E9    EQU     (FP1E9-POWTAB)/5
+K_ONE   EQU     (POWTAB-FPCON)/5+8
+FPONE   EQU     POWTAB          ; 1
+
+* FCMPP: compare the scale in slot B with FAC (A and the flags as FCMP: > 0 when FAC is below it)
+* FCMPM: compare the packed number at X with FAC, as FCMP
+FCMPP   BSR     POWX
+FCMPM   JSR     MOVAM
+        BRA     FCMP
+        INCLUDE "expmin.inc"
+        INCLUDE "expmax.inc"
+* FCMP: compare ARG with FAC (FAC rounded first). A = $FF if ARG < FAC, 0 if equal, 1 if ARG > FAC; the flags
+* as after TSTA.
+* (B holds a sign: negative gives $FF, the less-than answer. Uses X.)
+FCMP    JSR     ROUND
+        LDB     <ARGSGN
+        LDA     <ARGEXP
+        BNE     FC1
+        LDA     <FACEXP         ; ARG is 0: the answer is the opposite of FAC's sign
+        BEQ     FCEQ            ; (both 0: A is 0)
+        LDB     <FACSGN
+        BRA     FCINV
+FC1     LDA     <FACEXP
+        BEQ     FCSA            ; FAC is 0: the answer is ARG's sign
+        CMPB    <FACSGN
+        BNE     FCSA            ; different signs: ARG's too
+        LDA     <ARGEXP         ; the same sign: compare the magnitudes
+        CMPA    <FACEXP
+        BNE     FC2
+        LDX     <ARGM
+        CMPX    <FACM
+        BNE     FC2
+        LDX     <ARGM+2
+        CMPX    <FACM+2
+        BEQ     FCEQ0
+FC2     BHI     FCSA            ; |ARG| > |FAC|: ARG's sign; below it, the opposite
+FCINV   COMB
+FCSA    SEX
+        BRN     *
+        ORA     #1
+        RTS
+FCEQ0   CLRA
+FCEQ    RTS
+
 * POWX: X = the packed scale in slot B of POWTAB. Keeps B.
 POWX    PSHS    B
         LDA     #5
@@ -7,15 +60,6 @@ POWX    PSHS    B
         LDX     #POWTAB
         LEAX    D,X
         PULS    B,PC
-* Keep both EXP range limits within five-bit indexed reach of FCMPM.
-        INCLUDE "expmin.inc"
-        INCLUDE "expmax.inc"
-
-* FCMPP: compare the scale in slot B with FAC (A and the flags as FCMP: > 0 when FAC is below it)
-* FCMPM: compare the packed number at X with FAC, as FCMP
-FCMPP   BSR     POWX
-FCMPM   JSR     MOVAM
-        BRA     FCMP
 * FMULP: multiply by the scale in slot B. FDIVP: divide by it.
 FMULP   BSR     POWX
         JMP     FMULX
@@ -27,38 +71,7 @@ FDIVR   PSHS    X
         JSR     MOVFM
         JMP     FDIV
 
-* GIVABF: FAC = D, a signed 16-bit integer
-GIVABF  CLR     <FACSGN
-        TSTA
-        BPL     GIV1
-        COM     <FACSGN
-        JSR     NEGD
-* GIV1: FAC = the unsigned 16-bit integer in D, with the sign FACSGN already holds
-GIV1    STD     <FACM
-        CLR     <FACM+2
-        CLR     <FACM+3
-        LDA     #128+16
-FLT1    STA     <FACEXP
-        CLR     <FACEXT
-        JMP     NORM
-
-* ---------------- FOUT: FAC as text ----------------
-* FBUFFR gets ' ' or '-', then the number: up to nine significant digits, trailing zeros dropped; fixed point
-* from 0.01 up to below 1E9, otherwise d.ddddE+nn [UM; the bounds to be confirmed by black-box runs].
-* Returns X = FBUFFR, the text 0-terminated.
-FOUT    LDU     #FBUFFR+1
-        LDA     #' '
-        TST     <FACSGN
-        BPL     FO1
-        LDA     #'-'
-FO1     STA     -1,U            ; (FBUFFR: the cycles of an extended store, a byte less)
-        CLR     <FACSGN
-        JSR     ROUND
-        TST     <FACEXP
-        BNE     FO2
-        LDA     #'0'
-        STA     ,U+
-        LBRA    FOEND
+* FOUT branches here for a nonzero value. Its first scale comparison uses a short call.
 FO2     CLRA
         CLRB
         STD     <FPE10
@@ -104,6 +117,23 @@ FOI3    ADDD    #1
 FOI4
         JSR     QINT
         BRA     FO6
+* ---------------- FOUT: FAC as text ----------------
+* FBUFFR gets ' ' or '-', then the number: up to nine significant digits, trailing zeros dropped; fixed point
+* from 0.01 up to below 1E9, otherwise d.ddddE+nn [UM; the bounds to be confirmed by black-box runs].
+* Returns X = FBUFFR, the text 0-terminated.
+FOUT    LDU     #FBUFFR+1
+        LDA     #' '
+        TST     <FACSGN
+        BPL     FO1
+        LDA     #'-'
+FO1     STA     -1,U            ; (FBUFFR: the cycles of an extended store, a byte less)
+        CLR     <FACSGN
+        JSR     ROUND
+        TST     <FACEXP
+        BNE     FO2
+        LDA     #'0'
+        STA     ,U+
+        LBRA    FOEND
 FOU0A   LDB     #P_E8
         JSR     FCMPP
         BLE     FOFIX           ; already in range
@@ -121,14 +151,14 @@ FOSMALL CLRB
         BGT     FOQUICK         ; still below 1: another decimal place is needed
 FOFIX
 FO3     LDX     #FP1E8          ; while FAC < 1E8: x 10
-        JSR     FCMPM
+        JSR     <<FCMPM-FP1E8,X
         BLE     FO4
         INCB                    ; FCMPM leaves B zero on this positive path
         JSR     FMULP
         JSR     E10DEC
         BRA     FO3
 FO4     LDX     #FP1E9          ; while FAC >= 1E9: / 10
-        JSR     FCMPM
+        JSR     <<FCMPM-FP1E9,X
         BGT     FO5
         LDB     #1
         JSR     FDIVP
@@ -138,7 +168,7 @@ FO5     LDX     #FPHALF         ; + 0.5, and the integer part: nine digits
         JSR     FADDX
         LDX     #FP1E9          ; rounded up to 1000000000: 100000000 and one more place (compared before the
 *                                 integer is taken: QINT rounds as FCMPM does, then only drops the fraction)
-        JSR     FCMPM
+        JSR     <<FCMPM-FP1E9,X
         BGT     FO5B
         LDX     #FP1E8
         JSR     MOVFM
@@ -236,12 +266,6 @@ EXO2    INCA
 * integer then shifted right into the guard byte (FPDROP places) and rounded when it is next used, as the original
 * reads 4294967296 as 2^32 [BB bb9 rnd-args: RND(4294967296)]; later digits only count as places. Leaves the
 * text pointer on the first character after the number.
-FIDLY   EQU     158             ; a digit's wait (FPNX10), in steps of 5 cycles: see there
-FIBYT   EQU     12
-FINRM   EQU     15
-FIZERO  EQU     109
-FIDP    EQU     40
-FIFST   EQU     22
 FIN     CLR     <FPDP
         CLR     <FPDROP
         CLR     <FACEXT
@@ -360,59 +384,6 @@ FIE10   CLR     <FPDP           ; (FDIV's wait is for the places only)
         BNE     FIE11
         CLR     <FACSGN
 FIE11   JMP     <ZCHRGOT
-
-* FPNX10: FACM = FACM x 10 + A (32 bits), a byte at a time from the last, the carry on the stack. First it waits
-* as long as the original takes for a digit beyond what ours takes [BB bb10 time-literals, time-ops: X=1 to X=655361,
-* VAL and READ of 32767 and 1]: nothing while the number so far is 0, FIZERO steps of 5 cycles for a 0, and for
-* another digit FIDLY less FIBYT for each byte of the number so far that is 0 (from its top), plus FINRM for each
-* place the digit is below 8 (1: three, 2-3: two, 4-7: one)
-FPNX10  LDX     <FACM+2
-        BNE     FPW0
-        LDX     <FACM
-        BNE     FPW0
-        LDB     #FIFST          ; 0 so far: the digit is the number, after FIFST steps
-FPF1    DECB
-        BNE     FPF1
-        STA     <FACM+3
-        CLRA
-        RTS
-FPW0    LDX     #FACM
-        LDB     #FIDLY
-FPW1    TST     ,X+
-        BNE     FPW2
-        SUBB    #FIBYT
-        BRA     FPW1
-FPW2    TST     <FPDP           ; after the point, FIDP steps less
-        BEQ     FPW2A
-        SUBB    #FIDP
-FPW2A   TSTA
-        BNE     FPW3
-        LDB     #FIZERO
-FPW3    PSHS    A
-FPW4    BEQ     FPN1            ; (a 0, or 8 or more)
-        CMPA    #8
-        BHS     FPN1
-        ADDB    #FINRM
-        ASLA
-        BRA     FPW4
-FPN1    LDX     <FACM           ; preserve comparison time near the 32-bit digit boundary
-        CMPX    #$1999
-        BNE     FPWAIT
-        ADDB    #3
-        ABX                     ; 20 cycles at the boundary, then X is reloaded
-FPWAIT  DECB
-        BNE     FPWAIT
-        LDX     #FACM+4         ; the saved digit becomes the carry slot
-FPX1    LDA     ,-X
-        LDB     #10
-        MUL
-        ADDB    ,S
-        ADCA    #0
-        STB     ,X
-        STA     ,S
-        CMPX    #FACM
-        BNE     FPX1
-        PULS    A,PC
 
 * QINT: FACM = the integer part of |FAC| (truncated), for |FAC| below 2^32. Keeps the sign.
 QINT    JSR     ROUND
