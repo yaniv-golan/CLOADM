@@ -10,7 +10,7 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
-- Dragon 64 BASIC now has nine spendable bytes at `$BFE3-$BFEB` after reserving four at the top of the interpreter. Two come from indexed calls to the EXP range comparison. Three more indexed calls in number formatting free `$BA74-$BA76` before the default screen-clear entry. Three more bytes at `$83ED-$83EF` can hold a Fishy Business entry jump.
+- Dragon 64 BASIC now has nine spendable bytes at `$BFE3-$BFEB` after reserving four at the top of the interpreter. Two come from indexed calls to the EXP range comparison. Three more indexed calls in number formatting free `$BA74-$BA76` before the default screen-clear entry. Sharing an out-of-memory jump and moving ABS frees three bytes before the keyboard entry at `$BBE5`. The three bytes at `$83ED-$83EF` can hold a Fishy Business entry jump.
 - Dragon 64 BASIC tests check the motor stop after each gapped CLOADM data block, including loads over `$012E`, and exercise the production checks for fixed entries, cassette return addresses and DRAW directions.
 - Dragon 64 BASIC frees eleven contiguous bytes at the top of the interpreter. One more byte is free at `$860C`.
 - The Dragon 64 BASIC build now refuses layouts that move the game field IRQ entry at `$9D3D` or the FIRQ return at `$B469`.

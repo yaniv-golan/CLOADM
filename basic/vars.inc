@@ -107,7 +107,6 @@ ROOMCK  PSHS    D
         CMPD    ,S++
         BLS     RCOM
         PULS    D,PC
-RCOM    JMP     OMERR
 
 * ARYGET: an array element: the subscripts in parentheses, each 0 to the dimension's size - 1 (?BS ERROR)
 ARYGET  LDD     <VARNAM
@@ -130,6 +129,9 @@ AG1     PSHS    B
         CMPA    #')'
         BEQ     AG2
         JMP     <ZSNERR
+* Both ROOMCK and the array-size carry checks reach this error jump.
+RCOM    JMP     OMERR
+AGOM    EQU     RCOM
 AG2     JSR     <ZCHRGET
 * AGLOOK: (B subscripts, the frame on the stack as above) find or make the array
 AGLOOK  STB     <NDIMS
@@ -200,7 +202,9 @@ AGN4    CMPU    <ARYEND
 AGN5    TST     <DIMFLG
         BEQ     AGELEM
         BRA     AGE9            ; DIM: nothing more
-AGOM    JMP     OMERR
+* Absolute value of FAC, in the former array error slot.
+ABS     CLR     <FACSGN
+        RTS
 * the element: offset = s1 + d1 x (s2 + d2 x (...)), checked against each size
 AGELEM  STX     <TMPPTR
         LDB     <NDIMS

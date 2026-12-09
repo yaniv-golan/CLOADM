@@ -184,7 +184,7 @@ function buildBasic({ defines = {}, edit = SAME, checks } = {}) {
   const pinIns = [];
   placedPins.forEach((pin, k) => {
     const rest = placedPins.slice(k + 1).map(tail);
-    // The lead bytes are executable routines placed before the fixed public entry.
+    // The module may reserve lead bytes before its fixed public entry.
     const start = pin.addr - pin.lead;
     const at = routines(res.listing, [...tableIns, ...pinIns]).find((p) => p.addr <= start && start - p.addr <= pin.slack && p.file !== 'vectbl.inc');
     const here = at ? { file: at.file, line: at.line, text: `        RMB     ${start - at.addr}\n        INCLUDE "${pin.file}"` } : null;
