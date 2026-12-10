@@ -670,43 +670,51 @@ black-box case (`VARPTR` then `PEEK` of five bytes) and changed to match if it d
 
 ## 4. Modules
 
-| File | Contents |
+The memory map in section 3 gives addresses for public entries and reserved space.
+
+| File | Purpose |
 |---|---|
-| `d64basic.asm` | equates (hardware registers, the RAM layout), the direct page and the system RAM block, `INCLUDE`s, the vectors |
-| `boot.inc` | cold start (PIAs, SAM, pointers, banner), warm start (reset with a valid flag), the RAM vectors, the 50 Hz field interrupt (`TIMER`) |
-| `screen.inc` | character output: the 32 x 16 screen, scrolling, `CLS`, lower case shown inverse [HW]; printing line numbers |
-| `keyboard.inc` | the matrix scan through PIA 0, debounce, SHIFT, SHIFT-0 lower-case toggle, the blinking cursor, BREAK and SHIFT-@ between statements [UM, HW] |
-| `lineinput.inc` | the input line editor: typing, left arrow erases, SHIFT-left arrow erases the line, BREAK, CLEAR [UM] |
-| `errors.inc` | the error codes and messages, `?XX ERROR` / `?XX ERROR IN n` [UM] |
-| `interp.inc` | the main loop: direct mode, statement dispatch, `CHRGET`, `END`, `STOP`, `CONT`, `REM`, `DATA` when run, `TRON` / `TROFF`, `GOTO`, `GOSUB` / `RETURN`, `RUN`, `NEW`, `CLS` |
-| `program.inc` | finding, storing, replacing and deleting lines; `NEW`; `LIST` and `DEL` (and their range); `RENUM`; uncrunching keywords |
+| `d64basic.asm` | Hardware and RAM definitions, module assembly order and hardware vectors, plus routines placed here for space. |
+| `boot.inc` | Cold and warm startup, hardware initialization, RAM vector setup and the field interrupt that advances TIMER. |
+| `screen.inc` | Text display, scrolling, screen clearing and character output, plus routines placed here for space. |
+| `keyboard.inc` | Keyboard matrix scanning through PIA 0, debounce, SHIFT handling, cursor blink and BREAK polling, plus routines placed here for space [UM, HW]. |
+| `lineinput.inc` | Interactive line editing with erase, BREAK and CLEAR, plus routines placed here for space [UM]. |
+| `errors.inc` | Error codes, messages, line-number reporting and recovery, plus routines placed here for space [UM]. |
+| `interp.inc` | Direct mode, statement execution, program control and return to the prompt, plus routines placed here for space. |
+| `program.inc` | Storing, finding, deleting, listing and renumbering program lines, plus routines placed here for space. |
 | `crunch.inc` | crunching a typed line to tokens |
-| `vars.inc` | finding and creating variables, arrays, `DIM`, `LET`, `ABS` |
+| `vars.inc` | Variable lookup, array allocation and subscripting, DIM and assignment, plus routines placed here for space. |
 | `expr.inc` | the expression evaluator: precedence, relations, `NOT` / `AND` / `OR`, `&H` / `&O`, function dispatch, type checks, integer conversions |
 | `strings.inc` | temporary descriptors, string space allocation and garbage collection, literals, joining, comparison |
 | `print.inc` | `PRINT` (`;`, `,`, `TAB(`, `@`), `?`, `PRINT #-1` |
 | `flow.inc` | `IF` / `THEN` / `ELSE`, `FOR` / `NEXT`, `ON ... GOTO/GOSUB` |
 | `strfunc.inc` | `LEN`, `ASC`, `CHR$`, `LEFT$`, `RIGHT$`, `MID$`, `STR$`, `VAL`, `INSTR`, `STRING$`, `HEX$`, `INKEY$`, `CLEAR` |
-| `mathfn.inc` | `INT`, `FIX`, `SGN`, `LOG`, `SIN`, `COS`, `TAN`, `ATN`, `^`, `RND` (constants: the generated `mathconst.inc`) |
+| `mathfn.inc` | Numeric functions, polynomial approximations and pseudorandom numbers, plus routines placed here for space. |
 | `misc.inc` | `PEEK`, `POKE`, `EXEC`, `USR` / `DEF USR`, `DEF FN` / `FN`, `VARPTR`, `MEM`, `POS`, `TIMER` |
 | `io.inc` | `READ` / `DATA` / `RESTORE`, `INPUT`, `LINE INPUT` (and from the tape, `#-1`) |
 | `using.inc` | `PRINT USING` |
-| `fp.inc` | the floating-point core: unpack / pack, add, subtract, multiply, divide, compare, normalise and round |
+| `fp.inc` | Floating-point arithmetic, comparison, packing, normalization and rounding, plus routines placed here for space. |
 | `fpconv.inc` | integers to and from FAC, number to text (`FOUT`) and text to number (`FIN`), the powers of ten |
-| `tokens.inc` | generated from `tokens.json`: the token equates, keyword tables and dispatch tables. A keyword table is the words in token order from `$80`, each ending in a letter with bit 7 set: a word's token is its place in the table (a token with no word between two others is one `$FF` byte) |
+| `tokens.inc` | generated from `tokens.json`: the token equates, keyword tables and statement dispatch table. A keyword table is the words in token order from `$80`, each ending in a letter with bit 7 set: a word's token is its place in the table (a token with no word between two others is one `$FF` byte) |
 | `cassette.inc` | `CSAVE` (`,A` for text), `CLOAD`, `CSAVEM`, `CLOADM`, `SKIPF`, `MOTOR`, data files (`OPEN`, `CLOSE`, `EOF`, the tape side of `PRINT #-1` and `INPUT #-1`): reading and writing bits, blocks and files on the tape (section 12) |
-| `gfx.inc` | P2's graphics pages, modes and points: `PCLEAR`, `PMODE`, `SCREEN`, `COLOR`, `PCLS`, `PSET`, `PRESET`, `PPOINT`, `PCOPY`, the mode table, the plot routine and the return to the text screen at `OK` ([clean-room-basic-p2.md](clean-room-basic-p2.md), section 3) |
+| `gfx.inc` | Graphics pages, modes, colors and pixel access, plus routines placed here for space. [P2, section 3](clean-room-basic-p2.md) |
 | `sgfx.inc` | `SET`, `RESET`, `POINT`: semigraphics points on the text screen |
 | `line.inc` | `LINE` (`B`, `BF`, `-(x,y)`), the line routine `LINETO` that `DRAW` and `CIRCLE` draw with, the span filler of `BF` and `PAINT` ([clean-room-basic-p2.md](clean-room-basic-p2.md), section 5) |
 | `circle.inc` | `CIRCLE`: the 64-chord polygon (its sine table: the generated `sine.inc`) |
 | `paint.inc` | `PAINT`: the scan-line seed fill, its seeds on the 6809 stack |
 | `mini.inc` | the command-string reader `DRAW` and `PLAY` share: characters, numbers, `=var;`, `X var$;` (P2, section 6) |
-| `draw.inc` | `DRAW` |
+| `draw.inc` | DRAW string commands, movement, scaling and plotting, plus routines placed here for space. |
 | `getput.inc` | `GET`, `PUT` and their actions |
-| `sound.inc` | `EXP`, `SOUND`, `AUDIO`, `LLIST`, `JOYSTK` and both Dig-It entries (section 7 there) |
-| `play.inc` | `PLAY`, its commands, the tone loop and `SQR`; `PLAY`'s defaults, set by `CLRVAR` |
-| `edit.inc` | `EDIT` [BB bb10 stmt-edit; bb11-bb13c, section 11 row 70]; after `$A000`, so code added to it never moves the routine at `$A000` (section 3) |
-| `printer.inc` | `PRINT #-2` and the printer routine `PRTOUT` [BB bb11 stmt-printer2]; after `$A000` for the same reason |
+| `sound.inc` | Sound generation, PIA audio control and joystick sampling, plus routines placed here for space (P2, section 7). |
+| `play.inc` | Parsing PLAY strings, maintaining musical settings and scheduling notes and rests, plus routines placed here for space. |
+| `edit.inc` | Interactive editing of stored BASIC lines [BB bb10 stmt-edit, bb11–bb13c]. |
+| `printer.inc` | Printer routing, handshaking and character output, plus routines placed here for space [BB bb11 stmt-printer2]. |
+| `clsfill.inc` | Public screen-clear entries for the default fill and caller-supplied fill byte. |
+| `kbpoll.inc` | Public keyboard polling entry. |
+| `public.inc` | Public character output and transition to printer output. |
+| `vectbl.inc` | Published indirect call table for machine-code clients. |
+| `funcds.inc` | Generated function dispatch table. |
+| `mathpacked.inc`, `mathscales.inc`, `expmin.inc`, `expmax.inc`, `sinser.inc` | Generated packed constants, polynomial coefficients and range limits for the numeric routines. |
 
 Statements and functions that belong to P2 (graphics, sound, joysticks) exist in the keyword table from the start, so
 programs crunch and list correctly, and give `?FC ERROR` (to be decided, open question 6) until P2 implements them.
