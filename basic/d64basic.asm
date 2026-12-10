@@ -345,6 +345,7 @@ ZMOVMF   RMB     3
         INCLUDE "lineinput.inc"
         INCLUDE "errors.inc"
         INCLUDE "interp.inc"
+        INCLUDE "kwfunc.inc"
         INCLUDE "program.inc"
         INCLUDE "crunch.inc"
         INCLUDE "vars.inc"
@@ -384,6 +385,7 @@ GFXROOM RMB     8
 * EDPUT and PRTOUT must occupy different ROM pages: COLMN distinguishes their high bytes.
         INCLUDE "edit.inc"
         INCLUDE "using.inc"
+* These routines and the floating-point dispatch table keep the cassette entries in place.
 * Only a fixed PRINT USING field can ask for any of 0..17 decimal places.
 * Save its rounded magnitude (FMUL rounds its operand on entry) and form the
 * scale independently, so the magnitude is multiplied only once. FPT1 is
@@ -432,7 +434,84 @@ GIACK   LDA     PIA0B
         INCLUDE "printer.inc"
         INCLUDE "sound.inc"
 
-        INCLUDE "tokens.inc"
+        INCLUDE "statement-tokens.inc"
+
+* Ignore the rest of a REM or the DATA field through its delimiter.
+REM     LDX     <TXTPTR
+REM1    LDA     ,X
+        BEQ     DS3
+        LEAX    1,X
+        BRA     REM1
+
+* DATA when run: skipped to the end of the statement (READ finds it) [UM]
+DATAST  LDX     <TXTPTR
+DS1     LDA     ,X
+        BEQ     DS3
+        CMPA    #':'
+        BEQ     DS3
+        CMPA    #'"'
+        BNE     DS2
+DS1Q    LEAX    1,X
+        LDA     ,X
+        BEQ     DS3
+        CMPA    #'"'
+        BNE     DS1Q
+DS2     LEAX    1,X
+        BRA     DS1
+DS3     STX     <TXTPTR         ; REM and DATA finish at the delimiter in X
+        RTS
+
+
+* CLS [c]: the screen cleared, or filled with colour c's block: 0 black, 1-8 green ... orange [UM]; a block is the
+* semigraphics-4 character with all four elements lit, its colour in bits 4-6 [HW: the MC6847 data sheet]. A colour
+* 9-255 is no error: one line of text, then an empty line [BB bb2, screen-cls-range: the original's shape]; ours
+* prints its own line there, never the original's text (a deliberate difference). Past 255, ?FC ERROR (GETBYT).
+CLSST   PSHS    CC              ; a wait first: the original's CLS takes about 2,390 cycles more than ours [BB bb13c
+        LDX     #345            ; time-screen: 300 CLS, 118 fields there, 70 here without it]; 2,760 here (the
+        JSR     DELAYX          ; statement only: CLOAD's clear and the CLEAR key are timed apart)
+        PULS    CC
+        BEQ     CLSS1
+        JSR     <ZGETBYT
+        CMPB    #8
+        BHI     CLSBIG
+        LDA     #$80            ; 0: black, no element lit
+        DECB
+        BMI     CLSS0
+        LDA     #16
+        MUL
+        ORB     #$8F
+        TFR     B,A
+CLSS0   TFR     A,B
+        JMP     CLSC
+CLSS1   JMP     CLS
+CLSBIG  LDX     #CLSMSG
+        CMPB    #67
+        BNE     CLSB1
+        LDX     #CLSM67
+CLSB1   JMP     PRTSTR
+
+CLSMSG  FCC     "MADE WITHOUT PEEKING"  ; [OWN] the line CLS 9-255 prints (chosen for this BASIC)
+        FCB     13,13
+        FCN     ""
+* TRON and TROFF set the trace flag and share the store and return.
+TRON    LDA     #79             ; (the original's value at $AF [BB bb6 famous-pokes])
+        FCB     $21
+TROFF   CLRA
+TROF1   STA     <TRCFLG
+        RTS
+
+
+* PRTEND: the output back on the screen and DEVNUM 0 (LLIST's end; NEWLIN, so READY and ERROR too)
+PRTEND  CLR     <DEVNUM
+* PRTOFF: output back to the screen (ZCHROUT to CHROUT), after LLIST or PRINT #-2 sent it to the printer, and before
+* any message (NEWLIN, at READY and ERROR). Uses X only.
+PRTOFF  LDX     #CHROUT
+        STX     <ZCHROUT+1
+        RTS
+
+* ABS clears the sign without touching the magnitude.
+ABS     CLR     <FACSGN
+        RTS
 
 ROMEND  RMB     0
 

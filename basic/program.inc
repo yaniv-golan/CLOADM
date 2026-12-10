@@ -379,8 +379,13 @@ RNC1    LEAY    -1,Y            ; ?FC ERROR [BB bb15 renum-errors: RENUM 10,0,33
 RNC2    CMPD    #63999
         BLS     RNB0
 RNFC    JMP     <ZFCERR
-* Run U's operation on each line from RNOLD on. Before the cut, the old
-* numbers must fit below RNNEW. The preflight checks this before any edit.
+* A matching line returns straight to the walk's caller. RNWALK is nine bytes ahead.
+RNMATCH CMPD    <BINVAL
+        BNE     RNSTEP
+        LEAS    2,S
+        COMA                    ; high byte of a legal line is below $FA, so Z clears
+        RTS
+* Run U's operation on lines from RNOLD onward, checking the cut against RNNEW.
 RNWALK  LDX     <TXTTAB
 RNW1    LDD     ,X
         BEQ     RNRET
@@ -469,16 +474,11 @@ RNR2    TFR     X,D
         BEQ     RNRNO           ; no number here
         LDY     <RNNEW
         LDU     #RNMATCH
-        JSR     RNWALK          ; on a match RNMATCH drops its own return
+        JSR     <<RNWALK-RNMATCH,U  ; on a match RNMATCH drops its own return
         BNE     RNR5            ; end link loads zero, RNMATCH returns with Z clear
 RNRNO   PULS    X
         LDB     <RNLEN
         ABX
-        RTS
-RNMATCH CMPD    <BINVAL
-        BNE     RNSTEP
-        LEAS    2,S
-        COMA                    ; high byte of a legal line is below $FA, so Z clears
         RTS
 RNR5    TFR     Y,D
         JSR     LINSTR          ; X: the new digits, B: how many

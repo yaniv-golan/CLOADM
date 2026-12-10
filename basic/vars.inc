@@ -27,14 +27,13 @@ SIMVAR  BSR     PTRNEW
         TST     <VALTYP
         LBNE    TMERR
         CMPX    <ARYTAB
-        BHS     VARSYN
-        RTS
+        BLO     ISL1
+VARSYN  JMP     <ZSNERR
 * VNAME: the name at the text pointer into VARNAM, VALTYP = $FF for a string's ($ after it); the text pointer ends
 * on the character after it, which is in A
 VNAME   JSR     <ZCHRGOT
         BSR     ISLET
-        BCS     PG0
-VARSYN  JMP     <ZSNERR
+        BCC     VARSYN
 PG0     STA     <VARNAM
         CLR     <VARNAM+1
         CLR     <VALTYP
@@ -202,9 +201,6 @@ AGN4    CMPU    <ARYEND
 AGN5    TST     <DIMFLG
         BEQ     AGELEM
         BRA     AGE9            ; DIM: nothing more
-* Absolute value of FAC, in the former array error slot.
-ABS     CLR     <FACSGN
-        RTS
 * the element: offset = s1 + d1 x (s2 + d2 x (...)), checked against each size
 AGELEM  STX     <TMPPTR
         LDB     <NDIMS

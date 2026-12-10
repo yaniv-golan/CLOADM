@@ -10,6 +10,8 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- Dragon 64 BASIC gains two more contiguous bytes by shortening the RENUM line walk and simple-variable check, then moving the function spelling table. Ten bytes are now spendable at `$BFE2-$BFEB`.
+
 - Dragon 64 BASIC frees eight contiguous bytes at `$BFE4-$BFEB`. Shared floating-point exits, shorter device and DRAW checks, an indexed ATN call, and one byte shared between JOYSTK and the keyword table make room.
 
 - The Dragon 64 BASIC module guide now describes each source file by purpose. Section 3 gives the fixed addresses and reserved space.

@@ -17,7 +17,7 @@ const atLeast = (r) => r.got.length === r.want.length && r.got.every((g, i) => g
     r.got[i] != null && (SLOW.has(i) ? r.got[i] >= r.want[i] : within(r.got[i], r.want[i])), `${r.got[i]}`));
 }
 for (const [what, file, from, to] of [
-  ['CLS without its wait', 'interp.inc', '        LDX     #345            ;', '        LDX     #1              ;'],
+  ['CLS without its wait', 'd64basic.asm', '        LDX     #345            ;', '        LDX     #1              ;'],
   ['the move up without its wait', 'screen.inc', '        LDB     #11             ;', '        LDB     #1              ;'],
 ]) {
   const r = judge(mutant(file, from, to), 'time-screen');

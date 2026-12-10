@@ -554,6 +554,8 @@ These are hard rules for everyone who works on this ROM.
 
 * **Size pass 20.** The zero and overflow exits in floating-point arithmetic now share their respective jumps. The device-number and DRAW range checks branch to existing returns. ATN calls its polynomial evaluator through the coefficient pointer and signed stride already in its registers. LLIST moves from the tail into the floating-point module. The low byte of the final JOYSTK jump is also the first letter of FOR. The production checks verify both uses of that byte and the displacement of the ATN call. Keeping MOVAM at `$B38C` preserves the value seen by a machine-code caller of FPRUN selector 31. The image occupies 16,340 bytes, with eight spendable tail bytes.
 
+* **Size pass 20, second step.** RENUM already loads U with the address of its match callback. A signed five-bit displacement from U reaches its line walker in two bytes and eight E. The simple-variable check reuses the return at the end of the name reader. Moving the 135-byte function spelling table to the lower bank moves those two savings into the tail. The image occupies 16,338 bytes and ten tail bytes are spendable.
+
 ## 3. Memory map
 
 At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` (COLDMID) and U = `$0600` (the initial graphics page). Before that table was introduced the values were `$0000` and `$00AB`. Machine code can observe both, including saved copies on the stack.
@@ -568,6 +570,7 @@ At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` 
 | `$83ED-$83EF` | In the current build, three unoccupied bytes (`FISHROOM`) can hold a fixed-address jump for Fishy Business. |
 | `$85E5-$85E6` | In the current build, `EXSN` jumps through the syntax-error RAM hook here. |
 | `$860C` | In the current build, one free byte (`LINROOM`) precedes the line-number reader. |
+| `$8754-$87DA` | In the current build, the function keyword spelling table (`KWFUNC`). |
 | `$9D3C` | In the current build, one free byte lies between the interrupt return and the fixed game IRQ entry. |
 | `$9D3D` | The production build checks that the game field IRQ entry, `GAMEIRQ`, stays here. The interrupt targets below give its observable behavior. |
 | `$A000-$A00D` | the published indirect calls, a word each [DOC pp. 4-5]: every word filled with one of our routines (the table below; `basic/vectbl.inc`). `tools/build-basic.js` puts it in between two routines, before one that nothing runs on into (the instruction before it an `RTS`, `RTI`, `BRA`, `LBRA`, `JMP` or `PULS` of PC) that starts at `$A000` (`SGN` in the current build), so it costs no byte; the build fails if no routine starts there (code that grows below `$A000` then goes in a module after it, as `EDIT` does). A mutant's build (tests only) puts it before the last such routine below `$A000` that its short branches still reach over and the code still fits after, the bytes between left `$FF`, or goes without it |
@@ -580,8 +583,9 @@ At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` 
 | `$BD41-$BD4F` | Dig-It title-beep control entry, `DIGBEEP`. |
 | `$BD50-$BD51` | SOUND and JOYSTK share the jump through the function-call error hook. |
 | `$BD52` | Dig-It joystick entry, `DIGJOY`, at the start of `JOYIN`. |
-| `$BDC5-$BFE3` | In the current build, the two keyword spelling tables and statement dispatch table end immediately before `ROMEND`. |
-| `$BFE4-$BFEB` | In the current build, eight contiguous bytes are spendable, starting at `ROMEND`. |
+| `$BDC5-$BF5C` | In the current build, the statement spellings and statement dispatch table. |
+| `$BF5D-$BFE1` | In the current build, BASIC routines moved from the lower bank end immediately before `ROMEND`. |
+| `$BFE2-$BFEB` | In the current build, ten contiguous bytes are spendable, starting at `ROMEND`. |
 | `$BFEC-$BFEF` | Four tail bytes are kept free. |
 | `$BFF2-$BFFF` | the seven MC6809 hardware vectors (the SAM maps `$FFF2-$FFFF` here [HW]). The preceding word at `$BFF0-$BFF1` is reserved for the HD6309 trap at `$FFF0` on the 6309 CPU options. |
 
@@ -702,7 +706,7 @@ The memory map in section 3 gives addresses for public entries and reserved spac
 | `using.inc` | `PRINT USING` |
 | `fp.inc` | Floating-point arithmetic, comparison, packing, normalization and rounding, plus routines placed here for space. |
 | `fpconv.inc` | integers to and from FAC, number to text (`FOUT`) and text to number (`FIN`), the powers of ten, plus routines placed here for space. |
-| `tokens.inc` | generated from `tokens.json`: the token equates, keyword tables and statement dispatch table. A keyword table is the words in token order from `$80`, each ending in a letter with bit 7 set: a word's token is its place in the table (a token with no word between two others is one `$FF` byte) |
+| `statement-tokens.inc`, `kwfunc.inc`, `funcds.inc` | Generated from `tokens.json` for the token equates, spellings and dispatch tables. A keyword table is the words in token order from `$80`, each ending in a letter with bit 7 set: a word's token is its place in the table (a token with no word between two others is one `$FF` byte) |
 | `cassette.inc` | `CSAVE` (`,A` for text), `CLOAD`, `CSAVEM`, `CLOADM`, `SKIPF`, `MOTOR`, data files (`OPEN`, `CLOSE`, `EOF`, the tape side of `PRINT #-1` and `INPUT #-1`): reading and writing bits, blocks and files on the tape (section 12), plus routines placed here for space. |
 | `gfx.inc` | Graphics pages, modes, colors and pixel access, plus routines placed here for space. [P2, section 3](clean-room-basic-p2.md) |
 | `sgfx.inc` | `SET`, `RESET`, `POINT`: semigraphics points on the text screen |
