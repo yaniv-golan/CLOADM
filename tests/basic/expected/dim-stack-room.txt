@@ -1,0 +1,16 @@
+# [OWN] At this memory limit A(42) reaches the stack guard exactly. A(41) fits after the error.
+OK
+10 PRINT 19
+CLEAR 200,&H2003
+OK
+DIM A(42)
+?OM ERROR
+OK
+PRINT 7
+ 7
+OK
+DIM A(41)
+OK
+RUN
+ 19
+OK

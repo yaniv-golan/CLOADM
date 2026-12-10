@@ -1,0 +1,12 @@
+# [OWN] The 16-bit end address overflows. The error returns to direct mode and the stored line survives.
+OK
+10 PRINT 19
+DIM A(12000)
+?OM ERROR
+OK
+PRINT 7
+ 7
+OK
+RUN
+ 19
+OK

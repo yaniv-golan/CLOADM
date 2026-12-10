@@ -661,7 +661,8 @@ results (`MEM` at cold start, open question 3); both are single constants.
 * **A simple variable:** 7 bytes: the name (2 bytes; bit 7 of the second set for a string) and the value: a packed
   5-byte number, or a string descriptor (length, 0, address hi, address lo, 0).
 * **An array:** the name (2), its total size (2), the number of dimensions (1), each dimension's size (2 each), then
-  the elements (5 bytes each, numbers or descriptors).
+  the elements (5 bytes each, numbers or descriptors). If the end address overflows, `DIM` reports `?OM ERROR`.
+  The proposed end plus 64 must also be strictly below the live stack pointer used by `ROOMCK`.
 * **Strings:** in string space, allocated downward; garbage collection compacts live strings when space runs out.
 
 `VARPTR` returns the address of the value, so the descriptor layout is visible to programs; it is checked by a
@@ -900,7 +901,9 @@ All of them run with no ROM, on our ROM assembled at test time.
   a Dragon 64 running our ROM through the keyboard (the typist, so the keyboard scan is exercised too), runs to the
   `OK` prompt, and compares the transcript. Every expected file carries its source on its first line (`# [UM p.45]`,
   `# [BB 2026-12-01]`); a case whose output comes from our own reading of the manual is marked so and is replaced by
-  the black-box result when one arrives.
+  the black-box result when one arrives. The `dim-size-overflow` and `dim-stack-room` cases in `tests/basic/regressions/` check that `DIM`
+  reports `?OM ERROR` for a wrapped end address and at the exact stack guard boundary. Both then type `PRINT 7`
+  and run a previously stored line. The stack case also allocates one fewer element under the same limit.
 * **`tests/basic-cassette.test.js`** and the `tests/basic-cassette-*.test.js` beside it (tapes, motor, and the data
   files in five parts): the cassette statements typed in through the keyboard with the emulated deck as
   the tape (section 12). What our ROM writes is decoded from the deck's recording by the repository's own tape code

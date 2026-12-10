@@ -1,5 +1,5 @@
 // The shared part of tests/basic-lang*.test.js: the clean-room BASIC (docs/clean-room-basic.md), assembled from basic/
-// at test time (no ROM is used), and the cases of tests/basic/cases and tests/basic/own typed into a Dragon 64 running
+// at test time (no ROM is used), and cases from the corpus, local regressions and tests/basic/own typed into a Dragon 64 running
 // it, each transcript compared with tests/basic/expected/<case>.txt (the header of tests/basic-lang.test.js says how).
 // The cases are split between the parts by name: NUM below.
 const fs = require('fs'), path = require('path');
@@ -13,6 +13,8 @@ const tally = () => ({ n, fail });
 
 // tests/basic/own: cases for our suite alone, never run on the real ROM (EXEC and USR, which the lint refuses)
 const CASES = path.join(__dirname, 'cases'), OWN = path.join(__dirname, 'own'), EXPECTED = path.join(__dirname, 'expected');
+// Local regression cases use the same lint and execution guard as the recorded corpus.
+const REGRESSIONS = path.join(__dirname, 'regressions');
 const { rom } = buildBasic();
 // the cases of the numbers-and-strings part, tests/basic-lang-num.test.js; every other case is tests/basic-lang.test.js's
 const NUM = /^(fn|num|print|str|using)-/;
@@ -22,13 +24,14 @@ const inNum = (name) => NUM.test(name);
 function runCases(keep) {
   const only = process.argv.slice(2);
   let bbOnly = 0;
-  const all = [...fs.readdirSync(CASES).map((f) => [CASES, f]), ...fs.readdirSync(OWN).map((f) => [OWN, f])].filter(([, f]) => f.endsWith('.bas'));
+  const all = [CASES, REGRESSIONS, OWN].flatMap(dir =>
+    fs.readdirSync(dir).filter(f => f.endsWith('.bas')).map(f => [dir, f]));
   const files = all.filter(([, f]) => keep(f.replace(/\.bas$/, '')));
   for (const [dir, f] of files.sort((a, b) => a[1].localeCompare(b[1]))) {
     const name = f.replace(/\.bas$/, '');
     if (only.length && !only.includes(name)) continue;
     const text = fs.readFileSync(path.join(dir, f), 'utf8');
-    if (dir === CASES) {
+    if (dir !== OWN) {
       const problems = lintCase(text);
       check(`${name}: passes the black-box lint`, !problems.length, problems.join('; '));
     }
@@ -39,7 +42,7 @@ function runCases(keep) {
     const source = raw.filter((l) => l.startsWith('#'));
     const expected = raw.filter((l) => !l.startsWith('#'));
     check(`${name}: the expected transcript says where it comes from`, source.some((l) => /\[(UM|BB|OWN|HW|MBF)/.test(l)));
-    const r = runCase(rom, text, { guard: dir === CASES });
+    const r = runCase(rom, text, { guard: dir !== OWN });
     check(`${name}: runs to the end`, r.status === 'ok', `${r.status}${r.at ? ` at ${r.at}` : ''}`);
     check(`${name}: nothing flagged`, !r.flags.length, JSON.stringify(r.flags));
     let at = -1;

@@ -10,6 +10,7 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- Dragon 64 BASIC tests cover two ways `DIM` runs out of memory. Both must report `?OM ERROR`, return to direct mode and preserve the stored program.
 - Dragon 64 BASIC now supports Dig-It's title-beep call at `$BD41` and four-axis joystick call at `$BD52`. Five shorter numeric comparisons and a shared array-error jump free eight bytes for this change. The four-byte tail reserve and the three-byte Fishy Business slot at `$83ED` remain available.
 - Dragon 64 BASIC tests check the motor stop after each gapped CLOADM data block, including loads over `$012E`, and exercise the production checks for fixed entries, cassette return addresses and DRAW directions.
 - Dragon 64 BASIC frees eleven contiguous bytes at the top of the interpreter. One more byte is free at `$860C`.
