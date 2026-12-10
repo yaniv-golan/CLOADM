@@ -155,7 +155,8 @@ for (const title of ['Dig-It', 'Fishy Business', 'Gridrunner']) {
 }
 {
   let changed = false;
-  const wrong = buildBasic({ edit(file, text) {
+  // Changing the immediate preserves instruction length. Keep the game vectors and release layout.
+  const wrong = buildBasic({ checks: 'production', edit(file, text) {
     if (file !== 'd64basic.asm') return text;
     return text.replace(/(LDD\s+TIMER\s*\n\s*ADDD\s+)#1/, (_, prefix) => {
       changed = true;

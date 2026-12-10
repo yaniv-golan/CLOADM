@@ -89,6 +89,12 @@ function buildBasic({ defines = {}, edit = SAME, checks } = {}) {
   const Emu = require('../tests/load.js')();
   const json = JSON.parse(fs.readFileSync(path.join(DIR, 'tokens.json'), 'utf8'));
   const gen = { ...tokensInc(json, true), ...require('./basic-consts.js').mathConstsInc(true), 'sine.inc': require('./basic-consts.js').sineInc() };
+  const mutant = edit !== SAME && checks !== 'production';
+  // A test edit can move the series table relative to the evaluator. Both calls take eight E.
+  gen['atn-series-call.inc'] = mutant ? 'AT2CALL JSR     ODDPOL' : 'AT2CALL JSR     A,X';
+  // KWSTMT supplies JYGIVE's low operand in production. A mutant can move GIVB
+  // or require a pinned routine to be placed ahead of the spellings.
+  gen['joy-result-low.inc'] = mutant ? '        FCB     GIVB&255' : '* The next byte belongs to KWSTMT.';
   const include = (name) => gen[name] || (fs.existsSync(path.join(DIR, name)) ? edit(name, fs.readFileSync(path.join(DIR, name), 'utf8')) : null);
   // ins: what goes in where, [{ file, line, text }] (each before its line; line 0: at the file's end): the table of
   // published calls (vectbl.inc) and the pinned entries (PINS)
@@ -155,7 +161,6 @@ function buildBasic({ defines = {}, edit = SAME, checks } = {}) {
   };
   const places = routines(first.listing).filter((p) => p.addr <= 0xA000);
   const table = (at) => ({ file: at.file, line: at.line, text: '        INCLUDE "vectbl.inc"' });
-  const mutant = edit !== SAME && checks !== 'production';
   let tableIns = [];
   let res = null, img = null, gap = 0;
   if (!mutant) {
@@ -215,11 +220,26 @@ function buildBasic({ defines = {}, edit = SAME, checks } = {}) {
   }
   const { rom, owner } = img;
   if (!mutant) {
+    const first = res.symbols.get('KWSTMT'), jump = res.symbols.get('JYGIVE');
+    const result = res.symbols.get('GIVB'), word = json.statements[0].word;
+    if (first !== jump + 2 || word.length < 2 || rom[jump - ROM_AT] !== 0x7E ||
+        rom[jump - ROM_AT + 1] !== (result >> 8) || rom[first - ROM_AT] !== (result & 255) ||
+        rom[first - ROM_AT] !== word.charCodeAt(0)) {
+      throw new Error('basic: first keyword must share the low JMP GIVB operand at JYGIVE');
+    }
     // CLDATA reads bit 0 of the saved return page. CRTAG reads bit 7 of the low byte.
     for (const [label, mask, bits] of [['CLBASR', 0x100, 0x100], ['CMTAG0R', 0x180, 0], ['CMTAG1R', 0x180, 0x80]]) {
       const address = res.symbols.get(label);
       if (address == null || (address & mask) !== bits) throw new Error(`basic: ${label} has the wrong cassette return-address tag`);
     }
+    // ATN calls ODDPOL through A,X. A is the $85 stride-and-sign byte and X is ODDTAB.
+    const coefficients = res.symbols.get('ODDTAB'), atn = res.symbols.get('AT2') - ROM_AT;
+    const call = res.symbols.get('AT2CALL') - ROM_AT;
+    if (res.symbols.get('ODDPOL') - coefficients !== -123)
+      throw new Error('basic: ODDPOL must be 123 bytes before ODDTAB for the ATN indexed call');
+    if (call !== atn + 6 || rom[atn] !== 0x8E || ((rom[atn + 1] << 8) | rom[atn + 2]) !== coefficients ||
+        rom[atn + 3] !== 0xCC || rom[atn + 4] !== 0x85 || rom[call] !== 0xAD || rom[call + 1] !== 0x86)
+      throw new Error('basic: ATN must call through signed $85 and ODDTAB');
     // The leading byte of each table is also the displacement of an executed BRA.
     for (const [label, first] of [['DRLET', 0x55], ['GPACT', res.symbols.get('T_PSET')]]) {
       if (rom[res.symbols.get(label) - ROM_AT] !== first) throw new Error(`basic: ${label} has the wrong shared branch displacement`);

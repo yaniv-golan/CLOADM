@@ -50,4 +50,23 @@ for (const label of ['DRLET', 'GPACT']) {
     { message: `basic: ${label} has the wrong shared branch displacement` });
 }
 console.log('basic production checks: six pins at ±1, three cassette return tags, one DRAW sign and both shared branch bytes refused');
+// JYGIVE supplies an extended JMP whose final byte is the first letter of FOR.
+// A source fixture that moves the result routine needs an independent operand.
+const joyError = 'basic: first keyword must share the low JMP GIVB operand at JYGIVE';
+refuse('sound.inc', source => source.replace('JYGIVE  FCB     $7E', 'JYGIVE  FCB     $BD'), joyError);
+const moveResult = source => source.replace(/^GIVB(\s+CLRA)/m, 'GIVB EQU *+1\nGIVBYTE$1');
+refuse('strfunc.inc', moveResult, joyError);
+const moved = buildBasic({ edit: (file, source) => file === 'strfunc.inc' ? moveResult(source) : source });
+const jump = moved.symbols.get('JYGIVE') - 0x8000, table = moved.symbols.get('KWSTMT') - 0x8000;
+assert.notEqual(jump + 2, table);
+assert.equal((moved.rom[jump + 1] << 8) | moved.rom[jump + 2], moved.symbols.get('GIVB'));
+assert.equal(moved.rom[table], 'F'.charCodeAt(0));
+const atnCall = moved.symbols.get('AT2CALL') - 0x8000;
+assert.equal(moved.rom[atnCall], 0xBD);
+assert.equal((moved.rom[atnCall + 1] << 8) | moved.rom[atnCall + 2], moved.symbols.get('ODDPOL'));
+console.log('JOYSTK and FOR share the checked operand in production, with separate bytes in a relocated test fixture');
+refuse('mathfn.inc', source => source.replace(/^ODDPOL(\s+PSHS)/m, 'ODDPOL EQU *+1\nODDBODY$1'),
+  'basic: ODDPOL must be 123 bytes before ODDTAB for the ATN indexed call');
+refuse('mathfn.inc', source => source.replace('#$850A', '#$840A'),
+  'basic: ATN must call through signed $85 and ODDTAB');
 console.log('all production layout checks passed');

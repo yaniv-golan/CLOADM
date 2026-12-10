@@ -552,6 +552,8 @@ These are hard rules for everyone who works on this ROM.
 
 * **Size and game entries, package 19.** EXP and FOUT each load X with a scale before comparing it. Keeping the scales within a signed five-bit offset of the comparison routine makes five calls one byte shorter at the same eight E cycles. The array-size and stack-room checks share their out-of-memory jump. Its former slot now holds ABS. Together these changes free eight bytes. Reordering whole routines lets Dig-It call JOYIN directly at `$BD52` and places its 15-byte title-beep routine at `$BD41`. The final image occupies 16,350 bytes.
 
+* **Size pass 20.** The zero and overflow exits in floating-point arithmetic now share their respective jumps. The device-number and DRAW range checks branch to existing returns. ATN calls its polynomial evaluator through the coefficient pointer and signed stride already in its registers. LLIST moves from the tail into the floating-point module. The low byte of the final JOYSTK jump is also the first letter of FOR. The production checks verify both uses of that byte and the displacement of the ATN call. Keeping MOVAM at `$B38C` preserves the value seen by a machine-code caller of FPRUN selector 31. The image occupies 16,340 bytes, with eight spendable tail bytes.
+
 ## 3. Memory map
 
 At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` (COLDMID) and U = `$0600` (the initial graphics page). Before that table was introduced the values were `$0000` and `$00AB`. Machine code can observe both, including saved copies on the stack.
@@ -570,14 +572,17 @@ At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` 
 | `$9D3D` | The production build checks that the game field IRQ entry, `GAMEIRQ`, stays here. The interrupt targets below give its observable behavior. |
 | `$A000-$A00D` | the published indirect calls, a word each [DOC pp. 4-5]: every word filled with one of our routines (the table below; `basic/vectbl.inc`). `tools/build-basic.js` puts it in between two routines, before one that nothing runs on into (the instruction before it an `RTS`, `RTI`, `BRA`, `LBRA`, `JMP` or `PULS` of PC) that starts at `$A000` (`SGN` in the current build), so it costs no byte; the build fails if no routine starts there (code that grows below `$A000` then goes in a module after it, as `EDIT` does). A mutant's build (tests only) puts it before the last such routine below `$A000` that its short branches still reach over and the code still fits after, the bytes between left `$FF`, or goes without it |
 | `GFXROOM` | Bytes left `$FF` immediately after the graphics routines, so that they can change size without moving the published jumps' operands. In the current build, the reservation is 8 bytes at `$A440-$A447`. |
+| `$B3B4` | In the current build, one free byte after LLIST keeps the following floating-point routines aligned. |
+| `$B468` | In the current build, one free byte lies immediately before the game FIRQ return. |
 | `$B469` | The production build checks that the game FIRQ return, `GAMEFIR`, stays here. |
 | `$BA77`, `$BA79` | pinned (`basic/clsfill.inc`, placed as `$BBE5` is, below): `CLSDEF`, `LDB #$60`, falling into `CLSB`, `TFR B,A` and `JMP CLSC`: the text screen cleared with B (`$BA79`) or the default (`$BA77`), the cursor home [third-party interface: the CMOC C compiler's Dragon library, `src/stdlib/cls.c:66`, `jsr $BA79 ; takes byte to clear with in B`, and CLS with no argument at `$BA77`; on the original, 512 writes of B to `$0400-$05FF` and `$88-$89` at `$0400` [BB]]. The PLAY pause handler now ends at this entry. |
 | `$BBE5` | `KBPOLL` is the pinned `JMP KEYIN` called by Dig-It, StoneRaiderII.asm and the 1983 Blitz type-in. `tests/basic-fixed-entries.test.js` checks the public call. |
 | `$BD41-$BD4F` | Dig-It title-beep control entry, `DIGBEEP`. |
 | `$BD50-$BD51` | SOUND and JOYSTK share the jump through the function-call error hook. |
 | `$BD52` | Dig-It joystick entry, `DIGJOY`, at the start of `JOYIN`. |
-| `$BDCD-$BFEB` | In the current build, the two keyword spelling tables and statement dispatch table end immediately before `ROMEND`. |
-| `$BFEC-$BFEF` | All four tail bytes are reserved. The spendable tail is exhausted. |
+| `$BDC5-$BFE3` | In the current build, the two keyword spelling tables and statement dispatch table end immediately before `ROMEND`. |
+| `$BFE4-$BFEB` | In the current build, eight contiguous bytes are spendable, starting at `ROMEND`. |
+| `$BFEC-$BFEF` | Four tail bytes are kept free. |
 | `$BFF2-$BFFF` | the seven MC6809 hardware vectors (the SAM maps `$FFF2-$FFFF` here [HW]). The preceding word at `$BFF0-$BFF1` is reserved for the HD6309 trap at `$FFF0` on the 6309 CPU options. |
 
 Dig-It calls the two game entries below and installs the two interrupt handlers in its RAM vectors. Fishy Business and Gridrunner load the same interrupt jumps from cassette.
@@ -585,6 +590,8 @@ Dig-It calls the two game entries below and installs the two interrupt handlers 
 | Fixed address | How the game enters | Measured behavior |
 |---|---|---|
 | `$9D3D` | IRQ at `$010C` | On a field interrupt, reads `$FF03` then `$FF02`, increments the 16-bit TIMER at `$0112-$0113`, and executes RTI in 77 cycles. With the field flag clear, it reads `$FF03` and returns in 23 cycles. |
+| `$B3B4` | In the current build, one free byte after LLIST keeps the following floating-point routines aligned. |
+| `$B468` | In the current build, one free byte lies immediately before the game FIRQ return. |
 | `$B469` | FIRQ at `$010F` | Executes RTI in six cycles on a hardware short frame. The observed game runs never took FIRQ. |
 | `$BD41` | JSR, title beep | Reads `$FF01` and writes its value AND `$B7`, then reads `$FF03` and writes its value AND `$F7`. A holds the second result. B, X, Y and DP survive. U ends at `$FF05`. Uses only its stack frame. 56 E cycles, 64 with the caller's JSR. |
 | `$BD52` | JSR, joystick sample | JOYIN writes the four axis bytes in order to `$015A-$015D`. The first scan takes 9,280 E and a steady scan takes 1,220 E. One field interrupt through the game vector gives 1,320 E. The original observations were 9,176, 1,216 and 1,316 E respectively. This entry shares BASIC's existing scan and settling delay. |
@@ -694,13 +701,13 @@ The memory map in section 3 gives addresses for public entries and reserved spac
 | `io.inc` | `READ` / `DATA` / `RESTORE`, `INPUT`, `LINE INPUT` (and from the tape, `#-1`) |
 | `using.inc` | `PRINT USING` |
 | `fp.inc` | Floating-point arithmetic, comparison, packing, normalization and rounding, plus routines placed here for space. |
-| `fpconv.inc` | integers to and from FAC, number to text (`FOUT`) and text to number (`FIN`), the powers of ten |
+| `fpconv.inc` | integers to and from FAC, number to text (`FOUT`) and text to number (`FIN`), the powers of ten, plus routines placed here for space. |
 | `tokens.inc` | generated from `tokens.json`: the token equates, keyword tables and statement dispatch table. A keyword table is the words in token order from `$80`, each ending in a letter with bit 7 set: a word's token is its place in the table (a token with no word between two others is one `$FF` byte) |
-| `cassette.inc` | `CSAVE` (`,A` for text), `CLOAD`, `CSAVEM`, `CLOADM`, `SKIPF`, `MOTOR`, data files (`OPEN`, `CLOSE`, `EOF`, the tape side of `PRINT #-1` and `INPUT #-1`): reading and writing bits, blocks and files on the tape (section 12) |
+| `cassette.inc` | `CSAVE` (`,A` for text), `CLOAD`, `CSAVEM`, `CLOADM`, `SKIPF`, `MOTOR`, data files (`OPEN`, `CLOSE`, `EOF`, the tape side of `PRINT #-1` and `INPUT #-1`): reading and writing bits, blocks and files on the tape (section 12), plus routines placed here for space. |
 | `gfx.inc` | Graphics pages, modes, colors and pixel access, plus routines placed here for space. [P2, section 3](clean-room-basic-p2.md) |
 | `sgfx.inc` | `SET`, `RESET`, `POINT`: semigraphics points on the text screen |
 | `line.inc` | `LINE` (`B`, `BF`, `-(x,y)`), the line routine `LINETO` that `DRAW` and `CIRCLE` draw with, the span filler of `BF` and `PAINT` ([clean-room-basic-p2.md](clean-room-basic-p2.md), section 5) |
-| `circle.inc` | `CIRCLE`: the 64-chord polygon (its sine table: the generated `sine.inc`) |
+| `circle.inc` | Drawing CIRCLE as a 64-chord polygon using a quarter-wave sine table. |
 | `paint.inc` | `PAINT`: the scan-line seed fill, its seeds on the 6809 stack |
 | `mini.inc` | the command-string reader `DRAW` and `PLAY` share: characters, numbers, `=var;`, `X var$;` (P2, section 6) |
 | `draw.inc` | DRAW string commands, movement, scaling and plotting, plus routines placed here for space. |

@@ -10,6 +10,8 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- Dragon 64 BASIC frees eight contiguous bytes at `$BFE4-$BFEB`. Shared floating-point exits, shorter device and DRAW checks, an indexed ATN call, and one byte shared between JOYSTK and the keyword table make room.
+
 - The Dragon 64 BASIC module guide now describes each source file by purpose. Section 3 gives the fixed addresses and reserved space.
 - Dragon 64 BASIC tests cover two ways `DIM` runs out of memory. Both must report `?OM ERROR`, return to direct mode and preserve the stored program.
 - Dragon 64 BASIC now supports Dig-It's title-beep call at `$BD41` and four-axis joystick call at `$BD52`. Five shorter numeric comparisons and a shared array-error jump free eight bytes for this change. The four-byte tail reserve and the three-byte Fishy Business slot at `$83ED` remain available.

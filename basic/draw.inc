@@ -28,8 +28,7 @@ DS9     RTS
 DRNUM   PSHS    A
         JSR     MSNUM
         CMPB    ,S+
-        BHI     DRFC
-        RTS
+        BLS     DS9
 DRFC    JMP     <ZFCERR
 
 DRA     LDA     #3

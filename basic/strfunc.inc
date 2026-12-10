@@ -1,10 +1,6 @@
 * ---------------- string functions, CLEAR ----------------
 * Each function starts on the character after its token [UM for what each returns].
 
-* GIVNUM: a function's numeric result D (signed 16-bit) into FAC
-GIVB    CLRA                    ; (GIVB: B, 0-255)
-GIVNUM  CLR     <VALTYP
-        JMP     GIVABF
 * COMBYT: a ',' and an expression 0-255 into B
 COMBYT  JSR     <ZCOMMA
         JMP     <ZGETBYT
@@ -13,21 +9,6 @@ STRFN   JSR     <ZLPAREN
 STRFN1  JSR     EVSTR
         JSR     <ZRPAREN
         JMP     FRESTR
-* STRARG: ( string expression : STRPTR, and the descriptor pushed under the caller's return address
-STRARG  JSR     <ZLPAREN
-        JSR     EVSTR
-        PULS    U
-        LDX     <STRPTR
-        PSHS    X
-        JMP     ,U
-* STRCPY: a new temporary string holding the B bytes at X (not in the string space)
-STRCPY  PSHS    X
-        JSR     GETSPA
-        PULS    U
-        PSHS    B,X
-        JSR     CPYSS
-        JMP     PULMK
-
 * LEN(s$)
 LEN     BSR     STRFN
         BRA     GIVB
@@ -65,6 +46,25 @@ RIGHTS  BSR     STRARG
         CLRB
 RS1     STB     <SBSTRT
         BRA     SUBEND
+* GIVNUM: a function's numeric result D (signed 16-bit) into FAC
+GIVB    CLRA                    ; (GIVB: B, 0-255)
+GIVNUM  CLR     <VALTYP
+        JMP     GIVABF
+* STRARG: ( string expression : STRPTR, and the descriptor pushed under the caller's return address
+STRARG  JSR     <ZLPAREN
+        JSR     EVSTR
+        PULS    U
+        LDX     <STRPTR
+        PSHS    X
+        JMP     ,U
+* STRCPY: a new temporary string holding the B bytes at X (not in the string space)
+STRCPY  PSHS    X
+        JSR     GETSPA
+        PULS    U
+        PSHS    B,X
+        JSR     CPYSS
+        JMP     PULMK
+
 MIDDLY  EQU     1
 MIDS    BSR     STRARG
         LDB     #MIDDLY         ; MID$'s wait [BB ram-pointers2: B$=MID$("HELLO",2,2)+"X"]

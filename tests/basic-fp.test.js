@@ -346,5 +346,18 @@ quiet = true;
   check('a number printed and read back: the bytes the steps-of-ten model reads from the printed text, and printed again as the model prints them', trip === 0, `${trip} differ, first ${firstTrip}`);
 }
 
+// A RAM caller can use the full five-bit selector through the cold-start FPRUN trampoline.
+// The last slot reads the instruction bytes following the packed constants as one MBF value.
+ram.set([0x9D, sym('ZFPRUN'), 0x5F, 0], TRAP - 4); // JSR direct, F_LD + 31, end
+cpu.dp = 0;
+cpu.cc = 0x50;
+cpu.s = 0x7400;
+cpu.jump(TRAP - 4);
+let slotCycles = 0;
+while (cpu.pc !== TRAP && slotCycles < 2000) slotCycles += cpu.step();
+const lastSlot = Buffer.from(ram.subarray(FAC, sym('FACSGN') + 1)).toString('hex');
+check('FPRUN selector 31 from a RAM caller', cpu.pc === TRAP && cpu.s === 0x7400 &&
+  slotCycles === 168 && lastSlot === '8dc5bdb38c0000', `${lastSlot} in ${slotCycles} E`);
+
 console.log(`\n${n - fail}/${n} passed`);
 process.exitCode = fail ? 1 : 0;

@@ -385,41 +385,34 @@ FIE10   CLR     <FPDP           ; (FDIV's wait is for the places only)
         CLR     <FACSGN
 FIE11   JMP     <ZCHRGOT
 
-* QINT: FACM = the integer part of |FAC| (truncated), for |FAC| below 2^32. Keeps the sign.
-QINT    JSR     ROUND
-        LDB     #128+32
-        SUBB    <FACEXP         ; places to shift right
-        BLS     QI3             ; (not reached: |FAC| >= 2^32)
-        CMPB    #40
-        BLO     QI0
-        LDB     #40             ; below 1/256: 0 all the same, at once
-        BRA     QI1
-QI0     CMPB    #17             ; below 32768: 19 cycles for each place under 15 bits, as the original's
-        BLS     QI1             ; conversion to an integer takes [BB bb10 time-ops: X=I AND 1; bb12 time-loopb:
-        TFR     B,A             ; a 15-bit number waits nothing (PEEK(28928+I AND 32767) against PEEK(I AND
-        SUBA    #17             ; 32767)); ram-pointers2: MID$("HELLO",2,2)]
-QIW     PSHS    D
-        PULS    D
-        DECA
-        BNE     QIW
-QI1     SUBB    #24
-        BLO     QI2
-        LDA     <FACM           ; below 256: the top byte alone, shifted in A
-        INCB
-        FCB     $21             ; BRN consumes the next one-byte instruction
-QIB1    LSRA
-QIB2    DECB
-        BNE     QIB1
-        STA     <FACM+3
-        CLRA
-        STD     <FACM
-        STA     <FACM+2
-        STA     <FACEXT
+* BRKTST: C set if BREAK is down; SHIFT-@ pauses here until another key is pressed [UM]. The dispatcher and LIST use only carry and X.
+BRKTST  LDA     #$FB            ; column 2: BREAK is row 6
+        STA     PIA0B
+        LDA     PIA0A
+        ASLA
+        BPL     BRKDN
+        LDA     #$FE            ; column 0: @ is row 2
+        STA     PIA0B
+        LDA     PIA0A
+        BITA    #$04
+        BNE     BRKNO
+        LDA     #$7F            ; with SHIFT?
+        STA     PIA0B
+        LDA     PIA0A
+        ASLA
+        BMI     BRKNO
+BRKP1   JSR     KEYIN           ; wait for SHIFT-@ to be let go and another key pressed
+        BEQ     BRKP1
+        CMPA    #$13
+        BEQ     BRKP1
+        CMPA    #3
+        BEQ     BRKYES
+BRKNO   ANDCC   #$FE
+BRKX    LDA     #$FF            ; (the keyboard's columns back up; LDA and STA leave C as it is)
+        STA     PIA0B
         RTS
-QI2     ADDB    #24
-        PSHS    X
-        LDX     #FACM
-        JSR     SHFTR
-        CLR     <FACEXT         ; (the bits shifted out of the integer)
-        PULS    X
-QI3     RTS
+BRKDN   LDA     ROLLTB+2        ; BREAK counts as already down, so the editor does not see it again
+        ORA     #$40
+        STA     ROLLTB+2
+BRKYES  ORCC    #1
+        BRA     BRKX

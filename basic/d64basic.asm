@@ -368,7 +368,6 @@ PNENDS  LDA     <PFIRST
         ADDD    #61
         TFR     D,X
         JMP     DELAYX
-        INCLUDE "funcds.inc"
 
         INCLUDE "gfx.inc"
         INCLUDE "sgfx.inc"
@@ -385,66 +384,6 @@ GFXROOM RMB     8
 * EDPUT and PRTOUT must occupy different ROM pages: COLMN distinguishes their high bytes.
         INCLUDE "edit.inc"
         INCLUDE "using.inc"
-* These routines and the floating-point dispatch table keep the cassette entries in place.
-* FLOG's final addition at exponent 1 (LOGADD's companion). At exponent 1, [BB bb10,
-* bb13c] captures cancellation at one's place in 1 - (1/2 - p). Otherwise 1/2 - e is exact, avoiding a second
-* rounding.
-LOGONE  JSR     <ZFPRUN
-        FCB     F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0
-        RTS
-
-* Acknowledge the field and increment the timer. Reuse the stock service's final delay and RTI.
-GIACK   LDA     PIA0B
-        LDD     TIMER
-        ADDD    #1
-        STD     TIMER
-        JMP     IRQDLY
-
-* POKE address, value
-POKE    JSR     EVADR
-        PSHS    D
-        JSR     COMBYT
-        PULS    X
-        STB     ,X
-        RTS
-
-        INCLUDE "cassette.inc"
-DRVEC   EQU     DEVD1+2
-
-* BRKTST: C set if BREAK is down; SHIFT-@ pauses here until another key is pressed [UM]. The dispatcher and LIST use only carry and X.
-BRKTST  LDA     #$FB            ; column 2: BREAK is row 6
-        STA     PIA0B
-        LDA     PIA0A
-        ASLA
-        BPL     BRKDN
-        LDA     #$FE            ; column 0: @ is row 2
-        STA     PIA0B
-        LDA     PIA0A
-        BITA    #$04
-        BNE     BRKNO
-        LDA     #$7F            ; with SHIFT?
-        STA     PIA0B
-        LDA     PIA0A
-        ASLA
-        BMI     BRKNO
-BRKP1   JSR     KEYIN           ; wait for SHIFT-@ to be let go and another key pressed
-        BEQ     BRKP1
-        CMPA    #$13
-        BEQ     BRKP1
-        CMPA    #3
-        BEQ     BRKYES
-BRKNO   ANDCC   #$FE
-BRKX    LDA     #$FF            ; (the keyboard's columns back up; LDA and STA leave C as it is)
-        STA     PIA0B
-        RTS
-BRKDN   LDA     ROLLTB+2        ; BREAK counts as already down, so the editor does not see it again
-        ORA     #$40
-        STA     ROLLTB+2
-BRKYES  ORCC    #1
-        BRA     BRKX
-
-        INCLUDE "fp.inc"
-        INCLUDE "fpconv.inc"
 * Only a fixed PRINT USING field can ask for any of 0..17 decimal places.
 * Save its rounded magnitude (FMUL rounds its operand on entry) and form the
 * scale independently, so the magnitude is multiplied only once. FPT1 is
@@ -460,6 +399,34 @@ USPOWT  DEC     ,S
         PULS    B
         LDX     #FPT1
         JMP     FMULX
+
+* POKE address, value
+POKE    JSR     EVADR
+        PSHS    D
+        JSR     COMBYT
+        PULS    X
+        STB     ,X
+        RTS
+
+        INCLUDE "cassette.inc"
+DRVEC   EQU     DEVD1+2
+
+        INCLUDE "funcds.inc"
+        INCLUDE "fp.inc"
+        INCLUDE "fpconv.inc"
+* FLOG's final addition at exponent 1 (LOGADD's companion). At exponent 1, [BB bb10,
+* bb13c] captures cancellation at one's place in 1 - (1/2 - p). Otherwise 1/2 - e is exact, avoiding a second
+* rounding.
+LOGONE  JSR     <ZFPRUN
+        FCB     F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0
+        RTS
+
+* Acknowledge the field and increment the timer. Reuse the stock service's final delay and RTI.
+GIACK   LDA     PIA0B
+        LDD     TIMER
+        ADDD    #1
+        STD     TIMER
+        JMP     IRQDLY
 
         INCLUDE "play.inc"
         INCLUDE "printer.inc"

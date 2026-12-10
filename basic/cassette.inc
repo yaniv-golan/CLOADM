@@ -192,29 +192,20 @@ CQUIET  LDA     <CURLIN
         LDA     #$80
 CQ1     RTS
 
-* the cassette's errors: the motor stops; a program half loaded is cleared (CLDBAS 1; 0 for ?DS ERROR, which keeps
-* the lines loaded before it [BB bb8 cas-multi]). B = the error. ?IO ERROR leaves the file open (CLDBAS $FF), at its
-* end (EOF(-1) is -1 [BB bb8 cas-left-open]): OPEN, CSAVE and SKIPF are then ?AO ERROR, and the file stays open
-* [BB bb5 cas-errors: SKIPF after a CLOAD that met a bad block]
-CLFM    LDB     #ERR_FM
-        FCB     $8C             ; (CMPX #: skips the next LDB)
-CLOM    LDB     #ERR_OM
-        FCB     $8C             ; (CMPX #: skips the next LDB)
-CLDS    LDB     #ERR_DS
-        FCB     $8C             ; (CMPX #: skips the next LDB)
-CLIO    LDB     #ERR_IO
-CASERR  JSR     <ZCASOFF
-        TST     <CLDBAS         ; (1 or 2: a program loading; $FF, $FE: a data file, kept)
-        BLE     CE1
-        JSR     NEWPRG
-CE1     CLR     <CLDBAS
-        CMPB    #ERR_IO
-        BNE     CE2
-        DEC     <CLDBAS
-        LDA     #$FF            ; (CBTYP the end of file's, nothing in hand)
-        STA     <CBTYP
-        CLR     <CBLEN
-CE2     JMP     <ZERROR
+* PLAY reads each music command and dispatches it through the command table.
+PLAY    JSR     MSSTR
+        JSR     SNDDAC
+PY0     JSR     MSCMD           ; (X var$; is run there; nothing of ours stays on the stack between commands)
+PYAFTER BCC     PY2
+        JMP     PYEND
+PY2     LDX     #DRSGN+3
+PY3     LEAX    -3,X
+        LDB     ,X
+        BEQ     PY4
+        CMPA    ,X
+        BNE     PY3
+PY4     JSR     [-2,X]
+        BRA     PY0
 
 * CFIND: read namefile blocks until one has the name in CNAME (any, when CNLEN is 0); its block stays at BLKBUF.
 * The display [BB bb4, bb5 cas-display, cas-errors]: the screen cleared and S at the top left (blinking, CRBLK);
@@ -752,8 +743,8 @@ OPN1    JSR     <ZCOMMA
 OP2     CLR     <CBLEN          ; no data in hand (CBTYP is 0, the namefile's: no end of file yet), so the first
         BSR     CFILL           ; data block is read now [BB bb10 cas-left-open2: OPEN "I" typed, F GOOD, then f]
         DEC     <CLDBAS         ; ($FF: open for input)
+DVC1    EQU     *
 CFL1    RTS                     ; CFLUSH also returns here with an empty buffer
-OPNDN   JMP     DNERR
 OPOUT   LDA     #1              ; a data file, ASCII, gaps
         STA     CFTYP
         JSR     CWASC
@@ -802,8 +793,8 @@ FILCHK  CMPA    <CLDBAS
 DVC0    JMP     <ZERROR
 * DEVARG: [#]device, which must be -1 (?DN ERROR); DEVAR0: D = the device + 1, Z set for -1 (DEVD1: of FAC)
 DEVARG  BSR     DEVAR0
-        BNE     OPNDN
-DVC1    RTS
+        BEQ     DVC1
+OPNDN   JMP     DNERR
 DEVAR0  CMPA    #'#'
         BNE     DEVA1
         JSR     <ZCHRGET

@@ -20,32 +20,37 @@ MOVAM   LDD     ,X
         STA     <ARGM+3
         CLR     <ARGEXT
         RTS
+NEWDO   JSR     NEWPRG
+        JMP     READY
 
-* ROUND: FAC rounded to 32 bits (?OV ERROR if that carries out of the largest exponent). Keeps X, Y, U.
-ROUND   LDA     <FACEXT         ; (a guard byte of 0: nothing to round or clear)
-        BEQ     RND1
-        TST     <FACEXP
-        BEQ     RND2
-        TSTA
-        BPL     RND2
-        CLR     <FACEXT
-        BSR     INCFM
-        BCC     RND1
-        ROR     <FACM           ; it carried out: $80000000 and the next exponent
-        INC     <FACEXP
-        BEQ     RNDOV
-RND1    RTS
-RND2    CLR     <FACEXT
-        RTS
-RNDOV   JMP     OVERR
-* INCFM: FACM + 1 (32 bits); C set if it carried out. Uses D.
-INCFM   LDD     <FACM+2
-        ADDD    #1
-        STD     <FACM+2
-        LDD     <FACM
-        ADCB    #0
-        ADCA    #0
-        STD     <FACM
+* FADDX adds the packed number at X to FAC.
+FADDX   JSR     MOVAM           ; (FADDX, FSUBX: [X] + FAC, [X] - FAC; mathfn.inc)
+        BRA     FADD
+* LLIST [range]: the normal output router reads DEVNUM for every character.
+LLIST   LDA     #$FE
+        STA     <DEVNUM
+        JMP     LIST            ; (it ends through READY, which ends the printer's output: PRTEND)
+
+        RMB     1               ; alignment for the observable MOVMF address
+
+* NEW branches to NEWDO when no argument follows.
+NEW     BEQ     NEWDO
+        JMP     <ZSNERR
+
+* FNEG: FAC = -FAC
+FNEG    TST     <FACEXP
+        BEQ     FNEG1
+        COM     <FACSGN
+FNEG1   RTS
+MOVFA   LDX     #ARGEXP
+        LDU     #FACEXP
+MOVR    LDB     #7
+* CPYXU: copy B bytes (at least one) from X to U. Both end past them, B = 0.
+CPYXU
+MOVR1   LDA     ,X+
+        STA     ,U+
+        DECB
+        BNE     MOVR1
         RTS
 
 * MOVMF: store FAC, rounded, packed at X. Keeps X; uses D. A 0 (exponent byte 0) is stored with the mantissa FAC
@@ -72,20 +77,7 @@ MOVAF   BSR     ROUND
         LDX     #FACEXP
         LDU     #ARGEXP
         BRA     MOVR
-MOVFA   LDX     #ARGEXP
-        LDU     #FACEXP
-MOVR    LDB     #7
-* CPYXU: copy B bytes (at least one) from X to U. Both end past them, B = 0.
-CPYXU
-MOVR1   LDA     ,X+
-        STA     ,U+
-        DECB
-        BNE     MOVR1
-        RTS
-
 * FSUB: FAC = ARG - FAC
-FADDX   JSR     MOVAM           ; (FADDX, FSUBX: [X] + FAC, [X] - FAC; mathfn.inc)
-        BRA     FADD
 FSUBX   JSR     MOVAM
 FSUB    BSR     FNEG
 * FADD: FAC = ARG + FAC
@@ -132,18 +124,31 @@ FA3     CMPB    #40
         LBEQ    RNDOV
 FA9     RTS
 
-* NEW's two paths branch or jump past the fixed game FIRQ return.
-NEW     BEQ     NEWDO
-        JMP     <ZSNERR
+* ROUND: FAC rounded to 32 bits (?OV ERROR if that carries out of the largest exponent). Keeps X, Y, U.
+ROUND   LDA     <FACEXT         ; (a guard byte of 0: nothing to round or clear)
+        BEQ     RND1
+        TST     <FACEXP
+        BEQ     RND2
+        TSTA
+        BPL     RND2
+        CLR     <FACEXT
+        BSR     INCFM
+        BCC     RND1
+        ROR     <FACM           ; it carried out: $80000000 and the next exponent
+        INC     <FACEXP
+        BEQ     RNDOV
+RND1    RTS
+        RMB     1               ; alignment for the fixed GAMEFIR entry
 GAMEFIR RTI                     ; $B469, short hardware frame
-NEWDO   JSR     NEWPRG
-        JMP     READY
-
-* FNEG: FAC = -FAC
-FNEG    TST     <FACEXP
-        BEQ     FNEG1
-        COM     <FACSGN
-FNEG1   RTS
+* INCFM: FACM + 1 (32 bits); C set if it carried out. Uses D.
+INCFM   LDD     <FACM+2
+        ADDD    #1
+        STD     <FACM+2
+        LDD     <FACM
+        ADCB    #0
+        ADCA    #0
+        STD     <FACM
+        RTS
 
 * different signs: subtract, and negate if it went below 0
 FA7     LDA     <FACEXT
@@ -187,6 +192,19 @@ NORM1   TST     <FACM
         STD     <FACM+2
         CLR     <FACEXT
         BRA     NORM1
+RND2    CLR     <FACEXT
+        RTS
+NORM2A  DEC     <FACEXP
+        BEQ     NORMZ
+        ASL     <FACEXT
+        ROL     <FACM+3
+        ROL     <FACM+2
+        ROL     <FACM+1
+        ROL     <FACM
+        BPL     NORM2A
+NORM3   RTS
+RNDOV   EQU     *
+FMOV    JMP     OVERR
 NORM2   BMI     NORM3           ; (TST FACM's flags)
         LDD     <FACM+2
         BNE     NORM2A
@@ -202,59 +220,14 @@ NORM2B  DECA
         BPL     NORM2B
         STD     <FACEXP
         RTS
+NORMZ   EQU     *
+FMZ     JMP     FZERO
 NORM2C  DEC     <FACEXP
         BEQ     NORMZ
         ASLB
         ROLA
         BPL     NORM2C
         STD     <FACM
-        RTS
-NORM2A  DEC     <FACEXP
-        BEQ     NORMZ
-        ASL     <FACEXT
-        ROL     <FACM+3
-        ROL     <FACM+2
-        ROL     <FACM+1
-        ROL     <FACM
-        BPL     NORM2A
-NORM3   RTS
-NORMZ   JMP     FZERO
-
-* SHFTR: the five bytes at X (a mantissa and its guard byte) shifted right B places (B below 48): whole bytes
-* first; 6 or 7 places left over are a byte more, the byte that goes out kept below (FPI), and then 2 or 1 back
-* to the left: the same bits, sooner. Keeps X.
-SHFTR   CMPB    #6
-        BLO     SHFT2
-        LDA     4,X
-        STA     <FPI
-        LDA     3,X
-        STA     4,X
-        LDA     2,X
-        STA     3,X
-        LDA     1,X
-        STA     2,X
-        LDA     ,X
-        STA     1,X
-        CLR     ,X
-        SUBB    #8
-        BPL     SHFTR
-SHFTL   ASL     <FPI
-        ROL     4,X
-        ROL     3,X
-        ROL     2,X
-        ROL     1,X
-        ROL     ,X
-        INCB
-        BNE     SHFTL
-        RTS
-SHFT1    LSR     ,X
-        ROR     1,X
-        ROR     2,X
-        ROR     3,X
-        ROR     4,X
-        DECB
-SHFT2    TSTB
-        BNE     SHFT1
         RTS
 
 * FMUL: FAC = ARG x FAC. The top 40 bits of the 64-bit product, normalised.
@@ -297,8 +270,36 @@ FM5     LDD     <FPEXP
         BNE     FMOV
         STB     <FACEXP
         RTS
-FMZ     JMP     FZERO
-FMOV    JMP     OVERR
+
+* FDIV: FAC = ARG / FAC (?/0 ERROR for 0). 41 quotient bits by restoring division, normalised to 40. Uses D and X.
+FDIVX   JSR     MOVAM           ; (FDIVX: [X] / FAC)
+FDIV    JSR     ROUND
+        TST     <FACEXP
+        LBEQ    DZERR
+FD1     TST     <ARGEXP
+        BEQ     FMZ
+        LDA     <FACSGN
+        EORA    <ARGSGN
+        STA     <FACSGN
+        LDB     <ARGEXP         ; ARGEXP - FACEXP + 128
+        CLRA
+        ADDD    #128
+        SUBB    <FACEXP
+        SBCA    #0
+        STD     <FPEXP
+        BMI     FMZ             ; below 0: too small whatever the mantissas, 0 at once with FAC's mantissa (the
+*                                 divisor's) left [BB bb10 num-literal-bytes: 1E-39 is stored 0,32,0,0,0]
+* the quotient's 41 bits go into PROD a byte at a time (1 bit into PROD, then 8 into each byte after it), each
+* rotated in from the carry: 1 where the divisor goes into the remainder (then subtracted), else 0. Each byte
+* starts as a marker bit, and is full when that comes out. The remainder's top half is in D, its low half in
+* DVR+3, and the bit it shifts out (the remainder is below twice the divisor) is the carry: the divisor goes.
+        LDA     #$80
+        STA     <PROD
+        LDX     #PROD
+        LDD     <ARGM+2
+        STD     <DVR+3
+        LDD     <ARGM
+        BRA     FD3A            ; (the first bit: the mantissas as they are)
 * MULMAN: PROD (64 bits) = FACM x ARGM, the two mantissas as whole numbers (FMUL's product; RND's, whose seed and
 * multiplier are no normal mantissas). A row for each byte of FACM (the right operand) from the last, a 0 byte
 * skipped, and each row waits MBDLY steps of 5 cycles and MBIT more for each bit of it set, as the original's time
@@ -346,36 +347,6 @@ FM4     LEAX    -1,X
 FM4A    DEC     <FPI
         BNE     FM1
         RTS
-
-* FDIV: FAC = ARG / FAC (?/0 ERROR for 0). 41 quotient bits by restoring division, normalised to 40. Uses D and X.
-FDIVX   JSR     MOVAM           ; (FDIVX: [X] / FAC)
-FDIV    JSR     ROUND
-        TST     <FACEXP
-        LBEQ    DZERR
-FD1     TST     <ARGEXP
-        BEQ     FMZ
-        LDA     <FACSGN
-        EORA    <ARGSGN
-        STA     <FACSGN
-        LDB     <ARGEXP         ; ARGEXP - FACEXP + 128
-        CLRA
-        ADDD    #128
-        SUBB    <FACEXP
-        SBCA    #0
-        STD     <FPEXP
-        BMI     FMZ             ; below 0: too small whatever the mantissas, 0 at once with FAC's mantissa (the
-*                                 divisor's) left [BB bb10 num-literal-bytes: 1E-39 is stored 0,32,0,0,0]
-* the quotient's 41 bits go into PROD a byte at a time (1 bit into PROD, then 8 into each byte after it), each
-* rotated in from the carry: 1 where the divisor goes into the remainder (then subtracted), else 0. Each byte
-* starts as a marker bit, and is full when that comes out. The remainder's top half is in D, its low half in
-* DVR+3, and the bit it shifts out (the remainder is below twice the divisor) is the carry: the divisor goes.
-        LDA     #$80
-        STA     <PROD
-        LDX     #PROD
-        LDD     <ARGM+2
-        STD     <DVR+3
-        LDD     <ARGM
-        BRA     FD3A            ; (the first bit: the mantissas as they are)
 FD2     CLR     ,X
         INC     ,X
 FD3     ASL     <DVR+4          ; remainder << 1
@@ -403,6 +374,43 @@ FD4A    LDD     <DVR+3
         SBCA    <FACM
         ORCC    #$01            ; (a 1)
         BRA     FDQ
+
+* SHFTR: the five bytes at X (a mantissa and its guard byte) shifted right B places (B below 48): whole bytes
+* first; 6 or 7 places left over are a byte more, the byte that goes out kept below (FPI), and then 2 or 1 back
+* to the left: the same bits, sooner. Keeps X.
+SHFTR   CMPB    #6
+        BLO     SHFT2
+        LDA     4,X
+        STA     <FPI
+        LDA     3,X
+        STA     4,X
+        LDA     2,X
+        STA     3,X
+        LDA     1,X
+        STA     2,X
+        LDA     ,X
+        STA     1,X
+        CLR     ,X
+        SUBB    #8
+        BPL     SHFTR
+SHFTL   ASL     <FPI
+        ROL     4,X
+        ROL     3,X
+        ROL     2,X
+        ROL     1,X
+        ROL     ,X
+        INCB
+        BNE     SHFTL
+        RTS
+SHFT1    LSR     ,X
+        ROR     1,X
+        ROR     2,X
+        ROR     3,X
+        ROR     4,X
+        DECB
+SHFT2    TSTB
+        BNE     SHFT1
+        RTS
 FD5     ANDCC   #$FE            ; (a 0)
 FDQ     ROL     ,X
         BCC     FD3

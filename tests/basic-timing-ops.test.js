@@ -8,7 +8,7 @@ const { cases, mutants, tally } = require('./basic/basic-timing-lib.js');
 cases(['time-ops']);
 mutants([
   ['AND does not wait', 'time-ops', 'expr.inc', 'LDB     #ANDDLY', 'LDB     #1'],
-  ['the conversion to an integer does not wait for its places', 'time-ops', 'fpconv.inc', 'QIW     PSHS    D\n        PULS    D', 'QIW     NOP\n        NOP'],
+  ['the conversion to an integer does not wait for its places', 'time-ops', 'mathfn.inc', 'QIW     PSHS    D\n        PULS    D', 'QIW     NOP\n        NOP'],
 ]);
 const total = tally();
 console.log(`\n${total.n - total.fail}/${total.n} passed`);

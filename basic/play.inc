@@ -89,19 +89,29 @@ TN2     LEAX    -1,X            ; 5
         ANDCC   #$EF
         RTS
 
-PLAY    JSR     MSSTR
-        JSR     SNDDAC
-PY0     JSR     MSCMD           ; (X var$; is run there; nothing of ours stays on the stack between commands)
-PYAFTER BCC     PY2
-        JMP     PYEND
-PY2     LDX     #DRSGN+3
-PY3     LEAX    -3,X
-        LDB     ,X
-        BEQ     PY4
-        CMPA    ,X
-        BNE     PY3
-PY4     JSR     [-2,X]
-        BRA     PY0
+* the cassette's errors: the motor stops; a program half loaded is cleared (CLDBAS 1; 0 for ?DS ERROR, which keeps
+* the lines loaded before it [BB bb8 cas-multi]). B = the error. ?IO ERROR leaves the file open (CLDBAS $FF), at its
+* end (EOF(-1) is -1 [BB bb8 cas-left-open]): OPEN, CSAVE and SKIPF are then ?AO ERROR, and the file stays open
+* [BB bb5 cas-errors: SKIPF after a CLOAD that met a bad block]
+CLFM    LDB     #ERR_FM
+        FCB     $8C             ; (CMPX #: skips the next LDB)
+CLOM    LDB     #ERR_OM
+        FCB     $8C             ; (CMPX #: skips the next LDB)
+CLDS    LDB     #ERR_DS
+        FCB     $8C             ; (CMPX #: skips the next LDB)
+CLIO    LDB     #ERR_IO
+CASERR  JSR     <ZCASOFF
+        TST     <CLDBAS         ; (1 or 2: a program loading; $FF, $FE: a data file, kept)
+        BLE     CE1
+        JSR     NEWPRG
+CE1     CLR     <CLDBAS
+        CMPB    #ERR_IO
+        BNE     CE2
+        DEC     <CLDBAS
+        LDA     #$FF            ; (CBTYP the end of file's, nothing in hand)
+        STA     <CBTYP
+        CLR     <CBLEN
+CE2     JMP     <ZERROR
 
 * P n: a pause of length 1/n [UM], without the length's dots [OWN]: a tone of period PPER with both halves at the
 * middle level, so nothing is heard and the sound stays on [BB bb2 snd-play-length

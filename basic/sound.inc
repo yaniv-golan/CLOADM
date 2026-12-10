@@ -188,11 +188,6 @@ JYLOW   EORB    ,S
         STA     PIA1CB
         RTS
 
-* LLIST [range]: the normal output router reads DEVNUM for every character.
-LLIST   LDA     #$FE
-        STA     <DEVNUM
-        JMP     LIST            ; (it ends through READY, which ends the printer's output: PRTEND)
-
 * JOYSTK(n): axis n (0 right x, 1 right y, 2 left x, 3 left y), 0-63 [UM]. JOYSTK(0) reads all four and keeps them;
 * 1-3 give what it kept [UM; BB]. Each axis by successive approximation on the DAC, from bit 5 down: a bit stays if
 * the comparator says the axis is at or above the value tried [HW]. Sound is off while it reads, and the multiplexer
@@ -207,4 +202,7 @@ JOYSTK  JSR     <ZFNARGN
         CLRB
 JY4     LDX     #JOYV
         LDB     B,X
-        JMP     GIVB
+* JMP GIVB. Its low operand is also the F of FOR in the production table.
+* Other layouts store an independent low operand in the generated include.
+JYGIVE  FCB     $7E,GIVB/256
+        INCLUDE "joy-result-low.inc"

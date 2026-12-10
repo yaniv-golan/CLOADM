@@ -5,7 +5,6 @@
 * tests/basic-math.test.js checks them against exact values over many arguments.
 
 
-        INCLUDE "mathpacked.inc"
 * GIVABF: FAC = D, a signed 16-bit integer
 GIVABF  CLR     <FACSGN
         TSTA
@@ -80,19 +79,77 @@ FPX1    LDA     ,-X
         BNE     FPX1
         PULS    A,PC
 
-* MSNAME: MSVAR's PTRGET, for a name in a DRAW or PLAY string that starts with a letter; anything else there (X=Q$;)
-* is ?FC ERROR, as every other fault in the string, not PTRGET's ?SN [BB bb16 draw-equals-substrings].
-MSNAME  JSR     <ZCHRGOT        ; skip spaces at the borrowed text pointer (DRAW X N$;)
-        CMPA    #'A'
-        LBHS    PTRGET
-        JMP     <ZFCERR
+* FTRUNC: FAC with its fraction dropped (towards 0). FRACNZ: minus the number of nonzero dropped parts (0 to -4); TRSGN: the sign.
+FTRUNC  JSR     ROUND
+        CLR     <FRACNZ
+        LDA     <FACSGN
+        STA     <TRSGN
+        LDA     <FACEXP
+        BEQ     FTR9
+        CMPA    #160
+        BHS     FTR9            ; 2^32 and up: whole already
+        CMPA    #129
+        BHS     FTR1
+        DEC     <FRACNZ         ; below 1: 0, after a wait as the original's [BB bb10 time-int: INT(.5)]
+        LDA     #INTB1
+        BSR     FTRW
+        JMP     FZERO
+FTR1    LDB     #160
+        SUBB    <FACEXP         ; bits to clear, 1-31: a wait of 23 cycles each, as the original's INT takes [BB
+        TFR     B,A             ; bb10 time-int: INT of 3.5, 1000.5, 1E6+.5 and 1E9+.5]
+        BSR     FTRW
+        LDX     #FACM+3
+FTR2    CMPB    #8
+        BLO     FTR3
+        TST     ,X
+        BEQ     FTR2A
+        DEC     <FRACNZ
+FTR2A   CLR     ,X
+        LEAX    -1,X
+        SUBB    #8
+        BRA     FTR2
+FTR3    TSTB
+        BEQ     FTR9
+        DECA                    ; FTRW returned A zero; start the mask at $FF
+FTR4    LSLA
+        DECB
+        BNE     FTR4
+        PSHS    A
+        COMA
+        ANDA    ,X
+        BEQ     FTR5
+        DEC     <FRACNZ
+FTR5    PULS    A
+        ANDA    ,X
+        STA     ,X
+FTR9    RTS
+INTB1   EQU     19
+RNDDLY  EQU     19              ; 500 calls with the statement and expression hooks in place
+* FTRW: a wait of A x 19 cycles (A not 0). Keeps B.
+FTRW    PSHS    D
+        PULS    D
+        DECA
+        BNE     FTRW
+        RTS
+* FINT: FAC rounded down (INT)
+FINT    BSR     FTRUNC
+        TST     <TRSGN
+        BPL     FTR9
+        TST     <FRACNZ
+        BEQ     FTR9
+        LDX     #FPM1
+        JMP     FADDX
+
+* INT(x), FIX(x), SGN(x) (ABS(x) is in vars.inc)
+FIX     JSR     <ZFNARGN
+        BRA     FTRUNC
 
 * FNARGN: ( numeric expression )
 FNARGN  JSR     <ZLPAREN
         JSR     <ZEVNUM
         JMP     <ZRPAREN
 * FMULX, FADDX: FAC = [X] x FAC, [X] + FAC, for the packed number at X. FDIVX: [X] / FAC. FSUBX: [X] - FAC.
-* (each is in fp.inc, in front of its operation, which it falls into)
+* The packed-operand entry points are in fp.inc.
 * FPRUN: do the steps that follow the call, a byte each, up to a 0 byte; the code after it then goes on. A step
 * is an operation (bits 7-5) on a packed number (bits 4-0): 1-7 are FPT1-FPT6 and POLYV, 8 and up the constants
 * from FPCON on. Keeps nothing but the stack.
@@ -175,72 +232,54 @@ OP1     BSR     POLY
         FCB     F_MUL+4,0
         RTS
 
-* FTRUNC: FAC with its fraction dropped (towards 0). FRACNZ: minus the number of nonzero dropped parts (0 to -4); TRSGN: the sign.
-FTRUNC  JSR     ROUND
-        CLR     <FRACNZ
-        LDA     <FACSGN
-        STA     <TRSGN
-        LDA     <FACEXP
-        BEQ     FTR9
-        CMPA    #160
-        BHS     FTR9            ; 2^32 and up: whole already
-        CMPA    #129
-        BHS     FTR1
-        DEC     <FRACNZ         ; below 1: 0, after a wait as the original's [BB bb10 time-int: INT(.5)]
-        LDA     #INTB1
-        BSR     FTRW
-        JMP     FZERO
-LOGFC   JMP     <ZFCERR
-FTR1    LDB     #160
-        SUBB    <FACEXP         ; bits to clear, 1-31: a wait of 23 cycles each, as the original's INT takes [BB
-        TFR     B,A             ; bb10 time-int: INT of 3.5, 1000.5, 1E6+.5 and 1E9+.5]
-        BSR     FTRW
-        LDX     #FACM+3
-FTR2    CMPB    #8
-        BLO     FTR3
-        TST     ,X
-        BEQ     FTR2A
-        DEC     <FRACNZ
-FTR2A   CLR     ,X
-        LEAX    -1,X
-        SUBB    #8
-        BRA     FTR2
-FTR3    TSTB
-        BEQ     FTR9
-        DECA                    ; FTRW returned A zero; start the mask at $FF
-FTR4    LSLA
-        DECB
-        BNE     FTR4
-        PSHS    A
-        COMA
-        ANDA    ,X
-        BEQ     FTR5
-        DEC     <FRACNZ
-FTR5    PULS    A
-        ANDA    ,X
-        STA     ,X
-FTR9    RTS
-INTB1   EQU     19
-RNDDLY  EQU     19              ; 500 calls with the statement and expression hooks in place
-* FTRW: a wait of A x 19 cycles (A not 0). Keeps B.
-FTRW    PSHS    D
+* MSNAME: MSVAR's PTRGET, for a name in a DRAW or PLAY string that starts with a letter; anything else there (X=Q$;)
+* is ?FC ERROR, as every other fault in the string, not PTRGET's ?SN [BB bb16 draw-equals-substrings].
+MSNAME  JSR     <ZCHRGOT        ; skip spaces at the borrowed text pointer (DRAW X N$;)
+        CMPA    #'A'
+        LBHS    PTRGET
+        JMP     <ZFCERR
+
+* QINT: FACM = the integer part of |FAC| (truncated), for |FAC| below 2^32. Keeps the sign.
+QINT    JSR     ROUND
+        LDB     #128+32
+        SUBB    <FACEXP         ; places to shift right
+        BLS     QI3             ; (not reached: |FAC| >= 2^32)
+        CMPB    #40
+        BLO     QI0
+        LDB     #40             ; below 1/256: 0 all the same, at once
+        BRA     QI1
+QI0     CMPB    #17             ; below 32768: 19 cycles for each place under 15 bits, as the original's
+        BLS     QI1             ; conversion to an integer takes [BB bb10 time-ops: X=I AND 1; bb12 time-loopb:
+        TFR     B,A             ; a 15-bit number waits nothing (PEEK(28928+I AND 32767) against PEEK(I AND
+        SUBA    #17             ; 32767)); ram-pointers2: MID$("HELLO",2,2)]
+QIW     PSHS    D
         PULS    D
         DECA
-        BNE     FTRW
+        BNE     QIW
+QI1     SUBB    #24
+        BLO     QI2
+        LDA     <FACM           ; below 256: the top byte alone, shifted in A
+        INCB
+        FCB     $21             ; BRN consumes the next one-byte instruction
+QIB1    LSRA
+QIB2    DECB
+        BNE     QIB1
+        STA     <FACM+3
+        CLRA
+        STD     <FACM
+        STA     <FACM+2
+        STA     <FACEXT
         RTS
-* FINT: FAC rounded down (INT)
-FINT    BSR     FTRUNC
-        TST     <TRSGN
-        BPL     FTR9
-        TST     <FRACNZ
-        BEQ     FTR9
-        LDX     #FPM1
-        JMP     FADDX
+QI2     ADDB    #24
+        PSHS    X
+        LDX     #FACM
+        JSR     SHFTR
+        CLR     <FACEXT         ; (the bits shifted out of the integer)
+        PULS    X
+QI3     RTS
 
-* INT(x), FIX(x), SGN(x) (ABS(x) is in vars.inc)
-FIX     JSR     <ZFNARGN
-        BRA     FTRUNC
-
+        INCLUDE "mathpacked.inc"
+LOGFC   JMP     <ZFCERR
 * LOG(x): x = m 2^e with m in [1/2, 1); t = 1 - sqrt 2 / (m + sqrt 1/2); log2 m = t P(t^2) - 1/2 (LOGSER, four
 * terms); then (log2 m + e) ln 2, each step rounded: base 2, as the original (its SQR(144) is 12 - 3 x 2^-28 and
 * SQR(65536) 256 exactly, with EXP's base 2 below) [BB bb2 fn-sqr-bits]; the reduction's - 1/2 cancels near 1, as
@@ -357,8 +396,8 @@ AT1     LDX     #TANP12
         FCB     F_STO+1,F_ADD+K_SQR3,F_STO+2,F_LD+1,F_MUL+K_SQR3,F_ADD+K_M1,F_RDIV+2,0
 AT2     LDX     #ODDTAB
         LDD     #$850A
-        JSR     ODDPOL
-        TST     <ATADD
+        INCLUDE "atn-series-call.inc" ; production: JSR A,X, signed $85 reaches ODDPOL
+AT2DONE TST     <ATADD
         BEQ     AT3
         JSR     <ZFPRUN
         FCB     F_ADD+K_PIO6,0
