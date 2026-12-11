@@ -12,7 +12,14 @@ const tally = () => ({ n, fail });
 
 // at most 8% more, or one field for the shortest counts (MOTOR's 25): the slowest loop is RND(.5), 7.4% (section 2)
 const TOL = 0.08;
-const within = (got, real) => got >= real && got <= Math.max(real * (1 + TOL), real + 1);
+const ceiling = (real) => Math.max(real * (1 + TOL), real + 1);
+const within = (got, real, upper = ceiling(real)) => got >= real && got <= upper;
+// The page loops with tighter measured ceilings. The lower bound is always bb20's original reading.
+const PAGE_CEILINGS = new Map([
+  ['time-gfx-pcls PCLS 1', 162],
+  ['time-gfx-pcopy PCOPY 1 TO 2', 526],
+  ['time-gfx-pcopy PCOPY 1 TO 3', 526],
+]);
 
 const real = new Map();
 for (const f of ['bb9-real.jsonl', 'bb10-real.jsonl', 'bb12-real.jsonl', 'bb13c-real.jsonl', 'bb14-real.jsonl', 'bb14b-real.jsonl', 'time-math2-real.jsonl', 'bb17-real.jsonl', 'bb19-real.jsonl', 'bb20-real.jsonl']) {
@@ -85,8 +92,9 @@ const LABELS = {
 function judge(rom, name) {
   const want = counts(name, real.get(name).transcript), r = runCase(rom, caseText(name));
   const got = r.status === 'ok' ? counts(name, r.transcript) : [];
-  const bad = LABELS[name].filter((_, i) => !(got[i] != null && within(got[i], want[i])));
-  return { want, got, bad };
+  const upper = LABELS[name].map((label, i) => PAGE_CEILINGS.get(`${name} ${label}`) ?? ceiling(want[i]));
+  const bad = LABELS[name].filter((_, i) => !(got[i] != null && within(got[i], want[i], upper[i])));
+  return { want, got, upper, bad };
 }
 
 const built = buildBasic();
@@ -121,20 +129,19 @@ const OPEN = new Map([
   ['time-gfx-get GET 11 x 11', 638],
   ['time-gfx-get GET 41 x 41', 4220],
   ['time-gfx-pcls PCLS', 211],
-  ['time-gfx-pcls PCLS 1', 214],
-  ['time-gfx-pcopy PCOPY 1 TO 2', 798],
-  ['time-gfx-pcopy PCOPY 1 TO 3', 798],
   ['time-gfx-put PUT 11 x 11 PRESET', 595],
 ]);
 // every loop of each case within the range on ours, or listed in OPEN with exactly its reading
 function cases(names) {
   for (const name of names) {
-    const { want, got } = judge(built.rom, name);
+    const { want, got, upper, bad } = judge(built.rom, name);
     check(`${name}: the record has its ${LABELS[name].length} counts`, want.length === LABELS[name].length, JSON.stringify(want));
     LABELS[name].forEach((label, i) => {
       const key = `${name} ${label}`, open = OPEN.get(key);
       if (open === undefined) {
-        check(`${key}: the original's ${want[i]} fields or up to ${Math.round(TOL * 100)}% more`, got[i] != null && within(got[i], want[i]), `${got[i]}`);
+        const range = PAGE_CEILINGS.has(key) ? `${want[i]}..${upper[i]} fields`
+          : `the original's ${want[i]} fields or up to ${Math.round(TOL * 100)}% more`;
+        check(`${key}: ${range}`, !bad.includes(label), `${got[i]}`);
       } else if (open === null) {
         check(`${key}: still open, ours stops with an error before it (the original's ${want[i]})`, got[i] == null, `${got[i]}`);
       } else {

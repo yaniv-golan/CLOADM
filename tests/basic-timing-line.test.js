@@ -9,7 +9,7 @@ const { check, tally, cases, mutants } = require('./basic/basic-timing-lib.js');
 
 cases(['time-line-h', 'time-line-v', 'time-line-d45', 'time-line-slope', 'time-line-preset', 'time-line-box', 'time-line-bf']);
 mutants([
-  ['LINE with a wait of its own', 'time-line-d45', 'gfx.inc', 'LINE    CMPA    #T_INPUT', 'LINE    LDX     #3000\n        JSR     DELAYX\n        CMPA    #T_INPUT'],
+  ['LINE with a wait of its own', 'time-line-d45', 'd64basic.asm', 'LINE    CMPA    #T_INPUT', 'LINE    LDX     #3000\n        JSR     DELAYX\n        CMPA    #T_INPUT'],
 ]);
 
 const total = tally();

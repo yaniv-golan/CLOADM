@@ -70,11 +70,12 @@ check('$A00C calls WRTLDR', word(0xA00C) === symbols.get('WRTLDR'));
 check('the ROM as built: the table costs no byte (a routine starts at $A000)', buildBasic().gap === 0, String(buildBasic().gap));
 // A mutant's build (tests only) moves the table when the code before it grows or shrinks: still at $A000, after an
 // instruction that nothing runs on from, with the bytes between left $FF; or, where no such place fits, has none
+// Keep enough room after the table to test its placement when these edits move the nearest routine boundary.
+const roomAfterTable = (f, t) => f === 'd64basic.asm' ? t.replace('        INCLUDE "edit.inc"\n', 'EDIT    EQU     UNIMPL\nTXREADY JSR     $0197\n        JMP     READY\n') : t;
 for (const [name, edit] of [
-  // (and without EDIT, so that the code after the table has room for the 3: the ROM as built has 3 bytes free)
   ['3 bytes more before it', (f, t) => (f === 'screen.inc' ? t.replace('CHROUT  JSR     $0179', '        NOP\n        NOP\n        NOP\nCHROUT  JSR     $0179')
-    : f === 'd64basic.asm' ? t.replace('        INCLUDE "edit.inc"\n', 'EDIT    EQU     UNIMPL\nTXREADY JSR     $0197\n        JMP     READY\n') : t)],
-  ['2 bytes fewer before it', (f, t) => (f === 'screen.inc' ? t.replace('        JSR     TXTSCR\n        LDA     ,S\n', '        JSR     TXTSCR\n') : t)],
+    : roomAfterTable(f, t))],
+  ['2 bytes fewer before it', (f, t) => (f === 'screen.inc' ? t.replace('        JSR     TXTSCR\n        LDA     ,S\n', '        JSR     TXTSCR\n') : roomAfterTable(f, t))],
   ['4 bytes fewer before it', (f, t) => (f === 'screen.inc' ? t.replace('        CMPA    #8\n        BEQ     CHRBS\n', '') : t)],
 ]) {
   const m = buildBasic({ edit });

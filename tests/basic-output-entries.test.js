@@ -54,7 +54,8 @@ function s800c(rom, label) {
 }
 s800c(built.rom, '');
 
-const mutant = (edits) => buildBasic({ edit: (f, s) => {
+// Each mutation keeps its assembled width, so exercise the release entry table and pin placement.
+const mutant = (edits) => buildBasic({ checks: 'production', edit: (f, s) => {
   const e = edits[f];
   if (!e) return s;
   if (!s.includes(e[0])) throw new Error(`mutant source not found: ${e[0]}`);

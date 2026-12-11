@@ -94,13 +94,60 @@ function write() {
   console.log(`${want.bins.length} files, the longest ${max.toFixed(1)} s of cases; ${want.long.length} long case(s): ${want.long.join(', ')}`);
 }
 
-// Reviewed edits to records from the pinned reference build, for these six cases only. The four bb20 timing cases
+// Reviewed edits to records from the pinned reference build, for the named cases only. The four bb20 timing cases
 // change counts and frames; gfx-draw's pictures are unchanged and its run ends one frame later now that every S in a
 // DRAW pays its cost (not only one repeating the scale). In the bb20 cases all flag and clear events occur at the
 // final CLS; gfx-draw has none. dos-nodisk-load (package 11 item 1, bb21) changes one error in the no-DOS transcript.
 // Everything else in each record survives intact. Every old value is asserted before it is replaced. This never reads
 // the candidate image. Ordinary shard planning preserves the frozen digests.
-const PLAY = require('./basic-play-refresh.js');
+const reviewedFields = {
+  ...require('./basic-play-refresh.js'),
+  // The second 30-clear loop uses the nonzero fill. Its final CLS moves with it.
+  'time-gfx-pcls': {
+    before: 'c9d2faa5e60075292ca60a5a2dd2355c3a6ebc55e2f27274e0ff4237356f2806',
+    edits: [
+      ['clears.0.frame', 1992, 1940],
+      ['flags.0.frame', 1992, 1940],
+      ['flags.1.frame', 1992, 1940],
+      ['frames', 2000, 1948],
+      ['transcript.1', ' 214', ' 162'],
+    ],
+  },
+  // The two 400-copy loops end earlier. The old CLS flags and clear straddled a frame.
+  'time-gfx-pcopy': {
+    before: '17252c6d748c70b42f5a8bc35f2529171cfde7e02ababd681d84acdd0ec11c1e',
+    edits: [
+      ['clears.0.frame', 3305, 2761],
+      ['flags.0.frame', 3304, 2761],
+      ['flags.1.frame', 3304, 2761],
+      ['frames', 3312, 2769],
+      ['transcript.0', ' 798', ' 526'],
+      ['transcript.1', ' 798', ' 526'],
+    ],
+  },
+  // Line 500 fills PMODE 3 with nonzero bytes in PCLS 8 and PCLS 6.
+  'gfx-color': {
+    before: 'b19b94c93bf36d7cb97d3d52d07417c201f4d8f25ad15ef4d10078da288eca5c',
+    edits: [
+      ['frames', 9330, 9326],
+    ],
+  },
+  // In RUN 400 the faster nonzero background clear moves U1 into the ten-frame
+  // text-settling window. The runner restarts that wait when U1 appears.
+  'gfx-defaults': {
+    before: '18ea4f89a3283e50601069b69a522c180c5d33af5f80364996e1619e03477b20',
+    edits: [
+      ['frames', 5338, 5346],
+    ],
+  },
+  // Line 100 copies four pages and copies page 1 to itself.
+  'gfx-pcopy': {
+    before: 'c7b7450f2e886ccd6c7c7544f265a6baed910f4df3143db1e140a496cd4d206e',
+    edits: [
+      ['frames', 4129, 4126],
+    ],
+  },
+};
 const REFRESH = [
   // name, transcript [index, old text, new text], old CLS frame (null: no flag or clear event), old frames, frame shift
   ['time-gfx-c-arc', [[3, ' 414', ' 428'], [4, ' 679', ' 693']], 4652, 4661, 28],
@@ -109,9 +156,9 @@ const REFRESH = [
   ['time-gfx-paint', [[1, ' 146', ' 373']], 2656, 2664, 227],
   ['gfx-draw', [], null, 8559, 1],
   ['dos-nodisk-load', [[9, '?SN ERROR', '?UL ERROR']], null, 313, 0], // package 11 item 1, bb21
-  ...Object.keys(PLAY).map(name => [name]), // package 13 item 1, bb16 PLAY parsing
+  ...Object.keys(reviewedFields).map(name => [name]),
 ];
-const FIDELITY = 'tools/basic-replay-shards.js --refresh-records applies the five reviewed graphics timing edits, the bb21 quoted RUN error (package 11 item 1), and five bb16 PLAY rows (package 13 item 1) to the pinned records.';
+const FIDELITY = 'tools/basic-replay-shards.js --refresh-records applies the five reviewed graphics timing edits, the bb21 quoted RUN error (package 11 item 1), five bb16 PLAY rows (package 13 item 1), and five PCLS/PCOPY rows (package 21) to the pinned records.';
 // The refreshed rows, pure (it writes nothing): { rows: [[name, digest]] in REFRESH's order, fidelity }. Each record is
 // the pinned reference build's run of the case, its old counts and CLS frame asserted before they are replaced.
 function refreshedRows() {
@@ -123,8 +170,8 @@ function refreshedRows() {
     const program = fs.readFileSync(path.join(TESTS, 'basic', 'cases', name + '.bas'), 'utf8');
     const record = runCase(checkedBase().rom, program);
     assert.equal(record.status, 'ok');
-    if (PLAY[name]) {
-      const reviewed = PLAY[name];
+    if (reviewedFields[name]) {
+      const reviewed = reviewedFields[name];
       assert.equal(digest(record), reviewed.before, name + ' pinned input');
       for (const [field, ...change] of reviewed.edits) {
         const keys = field.split('.');

@@ -501,13 +501,16 @@ TROF1   STA     <TRCFLG
         RTS
 
 
-* PRTEND: the output back on the screen and DEVNUM 0 (LLIST's end; NEWLIN, so READY and ERROR too)
-PRTEND  CLR     <DEVNUM
-* PRTOFF: output back to the screen (ZCHROUT to CHROUT), after LLIST or PRINT #-2 sent it to the printer, and before
-* any message (NEWLIN, at READY and ERROR). Uses X only.
-PRTOFF  LDX     #CHROUT
-        STX     <ZCHROUT+1
-        RTS
+* POS returns the column of the text cursor.
+POS     LDB     <CURPOS+1
+        ANDB    #31
+        JMP     GIVB
+
+* LINE: LINE INPUT when INPUT follows, otherwise the graphics LINE (line.inc)
+LINE    CMPA    #T_INPUT
+        LBNE    GLINE
+        JSR     <ZCHRGET
+        JMP     LNINP
 
 * ABS clears the sign without touching the magnitude.
 ABS     CLR     <FACSGN

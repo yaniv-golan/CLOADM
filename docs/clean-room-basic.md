@@ -558,6 +558,8 @@ These are hard rules for everyone who works on this ROM.
 
 * **Shared colour-check return, package 21.** A colour from 0 through 8 branches to the existing byte-copy return. Larger values reach the same function-call error. This frees one byte before COLVAL and leaves every following address in place.
 
+* **PCLS and PCOPY timing, package 21.** For 30 clears in PMODE 4, `PCLS 1` now takes the recorded 162 fields. Default PCLS still takes 211 fields. Packed-zero fills keep the byte-copy path so PAINT retains its measured timings and partial picture when interrupted by BREAK. Nonzero fills store one byte every 15 E cycles. PCOPY transfers a fixed page in 768 words and uses the low byte of the final counter for a short delay. Both 400-copy loops now match the recorded 526 fields. The colour-return byte and the ten tail bytes pay for the two changes. POS and the LINE dispatcher now follow TROFF in the upper bank, and the printer reset routines precede the published table at `$A000`.
+
 ## 3. Memory map
 
 At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` (COLDMID) and U = `$0600` (the initial graphics page). Before that table was introduced the values were `$0000` and `$00AB`. Machine code can observe both, including saved copies on the stack.
@@ -575,7 +577,7 @@ At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` 
 | `$8754-$87DA` | In the current build, the function keyword spelling table (`KWFUNC`). |
 | `$9D3C` | In the current build, one free byte lies between the interrupt return and the fixed game IRQ entry. |
 | `$9D3D` | The production build checks that the game field IRQ entry, `GAMEIRQ`, stays here. The interrupt targets below give its observable behavior. |
-| `$9E84` | One available byte before COLVAL. |
+| `$9FF8-$9FFF` | PRTEND and PRTOFF reset output to the screen. |
 | `$A000-$A00D` | the published indirect calls, a word each [DOC pp. 4-5]: every word filled with one of our routines (the table below; `basic/vectbl.inc`). `tools/build-basic.js` puts it in between two routines, before one that nothing runs on into (the instruction before it an `RTS`, `RTI`, `BRA`, `LBRA`, `JMP` or `PULS` of PC) that starts at `$A000` (`SGN` in the current build), so it costs no byte; the build fails if no routine starts there (code that grows below `$A000` then goes in a module after it, as `EDIT` does). A mutant's build (tests only) puts it before the last such routine below `$A000` that its short branches still reach over and the code still fits after, the bytes between left `$FF`, or goes without it |
 | `GFXROOM` | Bytes left `$FF` immediately after the graphics routines, so that they can change size without moving the published jumps' operands. In the current build, the reservation is 8 bytes at `$A440-$A447`. |
 | `$B3B4` | In the current build, one free byte after LLIST keeps the following floating-point routines aligned. |
@@ -587,8 +589,8 @@ At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` 
 | `$BD50-$BD51` | SOUND and JOYSTK share the jump through the function-call error hook. |
 | `$BD52` | Dig-It joystick entry, `DIGJOY`, at the start of `JOYIN`. |
 | `$BDC5-$BF5C` | In the current build, the statement spellings and statement dispatch table. |
-| `$BF5D-$BFE1` | In the current build, BASIC routines moved from the lower bank end immediately before `ROMEND`. |
-| `$BFE2-$BFEB` | In the current build, ten contiguous bytes are spendable, starting at `ROMEND`. |
+| `$BF5D-$BFD6` | BASIC routines and data following the keyword tables. |
+| `$BFD7-$BFEB` | POS, the LINE dispatcher and ABS end immediately before `ROMEND` at `$BFEC`. |
 | `$BFEC-$BFEF` | Four tail bytes are kept free. |
 | `$BFF2-$BFFF` | the seven MC6809 hardware vectors (the SAM maps `$FFF2-$FFFF` here [HW]). The preceding word at `$BFF0-$BFF1` is reserved for the HD6309 trap at `$FFF0` on the 6309 CPU options. |
 

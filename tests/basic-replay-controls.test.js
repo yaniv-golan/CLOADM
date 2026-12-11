@@ -58,10 +58,11 @@ const { baseDir, baseSources, sourcesDigest } = require('./basic/replay-relocati
   const m = JSON.parse(fs.readFileSync(path.join(__dirname, 'basic', 'replay-reference.json'), 'utf8'));
   const { rows, fidelity } = refreshedRows();
   assert.deepEqual(rows.map(([name]) => name), ['time-gfx-c-arc', 'time-gfx-draw-scale', 'time-gfx-draw-x', 'time-gfx-paint', 'gfx-draw', 'dos-nodisk-load',
-    'play-dotted-default', 'play-invalid-domain', 'play-octave-operators', 'play-substring-terminator', 'play-tempo-halves']);
+    'play-dotted-default', 'play-invalid-domain', 'play-octave-operators', 'play-substring-terminator', 'play-tempo-halves',
+    'time-gfx-pcls', 'time-gfx-pcopy', 'gfx-color', 'gfx-defaults', 'gfx-pcopy']);
   assert.deepEqual(REFRESH.map(([name]) => name), rows.map(([name]) => name));
   for (const [name, d] of rows) assert.equal(m.cases.find((r) => r[0] === name)[2], d, `${name}: the manifest's digest is not --refresh-records'`);
-  assert.equal(fidelity, 'tools/basic-replay-shards.js --refresh-records applies the five reviewed graphics timing edits, the bb21 quoted RUN error (package 11 item 1), and five bb16 PLAY rows (package 13 item 1) to the pinned records.');
+  assert.equal(fidelity, 'tools/basic-replay-shards.js --refresh-records applies the five reviewed graphics timing edits, the bb21 quoted RUN error (package 11 item 1), five bb16 PLAY rows (package 13 item 1), and five PCLS/PCOPY rows (package 21) to the pinned records.');
   assert.equal(m.fidelity, fidelity);
 }
 console.log('all replay controls passed');

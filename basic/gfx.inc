@@ -80,7 +80,9 @@ SETPM   PSHS    A
         STD     <GBEG
 SP1     RTS
 
+* PCPAGE reads a page number and falls through to the address check.
 * PGADR: page B (1 up to the reserved pages, else ?FC ERROR) -> A = its address's high byte
+PCPAGE  JSR     <ZGETBYT
 PGADR   DECB
         LDA     #6
         MUL
@@ -95,19 +97,24 @@ PGADR   DECB
         RTS
 
 * PCOPY a TO b: copy page a to page b, each reserved [UM; BB]
-PCOPY   JSR     <ZGETBYT
-        BSR     PGADR
-        PSHS    A
+* Copy 768 words. The initial count is 767*64+22. After the last subtraction
+* D is $FFD6 and the borrow ends the loop. B then supplies 214 passes through
+* SD1, bringing both whole-loop bb20 readings to 526 fields.
+PCOPY   BSR     PCPAGE
+        CLRB
+        PSHS    D
         LDB     #T_TO
         JSR     SYNCHR
-        JSR     <ZGETBYT
-        BSR     PGADR
+        BSR     PCPAGE
         CLRB
-        TFR     D,X
-        PULS    A
-        TFR     D,U             ; (B is 0)
-        LDY     #$600
-        BRA     BLKCPY
+        TFR     D,Y
+        PULS    U
+        LDD     #$BFD6
+PCWORD  LDX     ,U++
+        STX     ,Y++
+        SUBD    #64
+        BCC     PCWORD
+        JMP     SD1
 
 * PCLEAR n: reserve n pages (1-8) [UM]: the program moves to just after them, the variables are cleared as CLEAR
 * clears them, and a program goes on from the next statement [OWN; BB]. ?OM ERROR if the program would not fit.
@@ -175,26 +182,31 @@ BLKCPY  LDA     ,U+
         BNE     BLKCPY
 GCR     RTS                     ; shared successful colour check
 
-* PCLS [c]: fill the current pages with colour c, the background by default [UM]: the first byte, then a forward
-* copy of each byte to the next
+* PCLS [c] uses the background if the colour is omitted. COLVAL leaves the
+* packed fill byte in B and the mode descriptor in X. Keep the forward copy
+* for a zero byte to preserve PAINT timing and the picture seen on BREAK.
+* For a nonzero byte, repeat the first byte at 15 E per remaining byte.
 PCLS    BEQ     PC0
         BSR     GETCL0
         BRA     PC1
 PC0     LDB     <BGCOL
 PC1     BSR     COLVAL
-        LDX     <GBEG
-        STB     ,X
-        LDU     <GMENT
-        LDA     1,U
+        LDA     1,X
+        LDU     <GBEG
+        STB     ,U
         LSRA
         LSRA
         LSRA
-        CLRB                    ; D = the pages' length
+        CLRB
         SUBD    #1
         TFR     D,Y
-        LEAU    ,X
-        LEAX    1,X
-        BRA     BLKCPY
+        LEAX    1,U
+        LDA     ,U
+        BEQ     BLKCPY
+PCFILL  STA     ,X+
+        LEAY    ,-Y
+        BNE     PCFILL
+        RTS
 
 * COLOR f[,b]: the foreground and background colours, 0-8 [UM]
 COLOR   BSR     GETCL0
@@ -214,7 +226,6 @@ GETCL0  JSR     <ZGETBYT
         CMPB    #8
         BLS     GCR
 GFC2    JMP     <ZFCERR
-        RMB     1               ; one spendable byte before COLVAL
 
 * COLVAL: colour B -> B = that colour in every pixel of a byte of the current mode: two colours, the foreground (all
 * ones) for an odd colour and black for an even one [BB bb2 gfx-modes, gfx-color, gfx-ppoint]; four colours, the
@@ -445,17 +456,15 @@ FORDEC  JSR     MOVAF           ; x + x/4, then multiply by eight; all bits of t
         JMP     FO3
 
 
-* POS returns the column of the text cursor.
-POS     LDB     <CURPOS+1
-        ANDB    #31
-        JMP     GIVB
+* PRTEND: the output back on the screen and DEVNUM 0 (LLIST's end; NEWLIN, so READY and ERROR too)
+PRTEND  CLR     <DEVNUM
+* PRTOFF: output back to the screen (ZCHROUT to CHROUT), after LLIST or PRINT #-2 sent it to the printer, and before
+* any message (NEWLIN, at READY and ERROR). Uses X only.
+PRTOFF  LDX     #CHROUT
+        STX     <ZCHROUT+1
+        RTS
 
-* LINE: LINE INPUT when INPUT follows, otherwise the graphics LINE (line.inc)
-LINE    CMPA    #T_INPUT
-        LBNE    GLINE
-        JSR     <ZCHRGET
-        JMP     LNINP
-* SGN(x), from mathfn.inc. The published call table goes at $A000, between LINE's end and SGN.
+* SGN(x), from mathfn.inc. The published call table goes at $A000, between PRTOFF's return and SGN.
 SGN     CLRB
         TST     <FACEXP
         BEQ     SGN1

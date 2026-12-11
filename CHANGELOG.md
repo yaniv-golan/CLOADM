@@ -10,9 +10,11 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- Dragon 64 BASIC now clears nonzero graphics fill bytes faster. In PMODE 4, 30 calls to `PCLS 1` take the original 162 fields. Zero fills keep the forward copy used by the PAINT timing cases. The two 400-copy PCOPY loops fall from 798 fields to the original 526.
+
 - Dragon 64 BASIC frees one byte before its colour conversion routine by sharing a return.
 
-- Dragon 64 BASIC has ten contiguous bytes free at `$BFE2-$BFEB`. Shorter floating-point, device, DRAW, RENUM and variable-handling code, a byte shared by JOYSTK and the keyword table, and moving the function spellings made the space available.
+- The preceding Dragon 64 BASIC size pass freed ten contiguous bytes at `$BFE2-$BFEB`. Shorter floating-point, device, DRAW, RENUM and variable-handling code, a byte shared by JOYSTK and the keyword table, and moving the function spellings made the space available.
 - Three Dragon 64 BASIC games are deferred beyond this release. Fishy Business needs three load-end calls (`$841F`, `$83ED`, `$849F`) and the correct CLOADM return after its tape. A partial design needed 95–97 bytes, and the `FISHROOM` slot stays reserved. Trekboer's fixed calls need about 135 bytes. Franklin's Tomb shows green text where `SCREEN 0,1` should select orange.
 
 - The Dragon 64 BASIC module guide now describes each source file by purpose. Section 3 gives the fixed addresses and reserved space.
