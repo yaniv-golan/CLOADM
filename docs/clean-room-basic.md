@@ -594,8 +594,6 @@ Dig-It calls the two game entries below and installs the two interrupt handlers 
 | Fixed address | How the game enters | Measured behavior |
 |---|---|---|
 | `$9D3D` | IRQ at `$010C` | On a field interrupt, reads `$FF03` then `$FF02`, increments the 16-bit TIMER at `$0112-$0113`, and executes RTI in 77 cycles. With the field flag clear, it reads `$FF03` and returns in 23 cycles. |
-| `$B3B4` | In the current build, one free byte after LLIST keeps the following floating-point routines aligned. |
-| `$B468` | In the current build, one free byte lies immediately before the game FIRQ return. |
 | `$B469` | FIRQ at `$010F` | Executes RTI in six cycles on a hardware short frame. The observed game runs never took FIRQ. |
 | `$BD41` | JSR, title beep | Reads `$FF01` and writes its value AND `$B7`, then reads `$FF03` and writes its value AND `$F7`. A holds the second result. B, X, Y and DP survive. U ends at `$FF05`. Uses only its stack frame. 56 E cycles, 64 with the caller's JSR. |
 | `$BD52` | JSR, joystick sample | JOYIN writes the four axis bytes in order to `$015A-$015D`. The first scan takes 9,280 E and a steady scan takes 1,220 E. One field interrupt through the game vector gives 1,320 E. The original observations were 9,176, 1,216 and 1,316 E respectively. This entry shares BASIC's existing scan and settling delay. |
@@ -1566,6 +1564,16 @@ reproduce. Each is recorded with its black-box case.
 | `PRINT USING` E field of twelve or more places (`"############^^^^";1`) | prints garbage (`%1000000000E-10`) and runs over its own memory (`?SN ERROR IN 0` after it); on a fresh machine (bb10 `using-wide12`) `%1000000000E-10`, `%1234500000E-06%-1000000000E-10` for 12345;-1, BASIC still answering | `?FC ERROR`: a buffer overrun is never reproduced | `review-fixes`, `print-using-exp`, `using-wide12` |
 | Low RAM that one `RND` changes | 19-24, 44, 48 and more (its own scratch bytes) | 11, 49, 56, 59-63: ours' scratch bytes are where our direct page has them; no program sees a difference but by reading them [OWN: accepted, 2026-11-28] | `rnd-seq` (bb12, line 501) |
 
+
+### Known game compatibility gaps
+
+Three games are deferred beyond this release.
+
+| Game | What is missing |
+|---|---|
+| Fishy Business | The game calls `$841F`, `$83ED` and `$849F` as loading finishes. It also needs CLOADM to return correctly after its tape. A partial design measured in package 19 needed 95–97 bytes. The three-byte `FISHROOM` slot at `$83ED` stays reserved. |
+| Trekboer | The game needs calls at fixed addresses. Providing them would take about 135 bytes, more than the space available. |
+| Franklin's Tomb | In text mode, `SCREEN 0,1` leaves the text green. The game expects orange. |
 
 ## 14. The cursor
 

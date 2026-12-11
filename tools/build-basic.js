@@ -10,6 +10,8 @@
 // gap: the bytes left $FF below the table of published calls at $A000, basic/vectbl.inc: 0 in the ROM as built, and
 // in a mutant's build the bytes it took, or null when it has no table);
 // buildBasic({ edit }) builds a mutant: edit(file, text) -> the text assembled for each source file in basic/.
+// Besides placement, a mutant uses JSR ODDPOL in place of JSR A,X for the ATN series call
+// and emits an extra FCB GIVB&255 for the low byte of the JOYSTK result jump.
 // Pass checks: 'production' with a test edit to require the normal placement and all release checks.
 // Generate token numbers, keyword spellings and dispatch tables from basic/tokens.json.
 // Production places the function spellings separately. Older source fixtures can still include

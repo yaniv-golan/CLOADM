@@ -10,9 +10,8 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
-- Dragon 64 BASIC gains two more contiguous bytes by shortening the RENUM line walk and simple-variable check, then moving the function spelling table. Ten bytes are now spendable at `$BFE2-$BFEB`.
-
-- Dragon 64 BASIC frees eight contiguous bytes at `$BFE4-$BFEB`. Shared floating-point exits, shorter device and DRAW checks, an indexed ATN call, and one byte shared between JOYSTK and the keyword table make room.
+- Dragon 64 BASIC has ten contiguous bytes free at `$BFE2-$BFEB`. Shorter floating-point, device, DRAW, RENUM and variable-handling code, a byte shared by JOYSTK and the keyword table, and moving the function spellings made the space available.
+- Three Dragon 64 BASIC games are deferred beyond this release. Fishy Business needs three load-end calls (`$841F`, `$83ED`, `$849F`) and the correct CLOADM return after its tape. A partial design needed 95–97 bytes, and the `FISHROOM` slot stays reserved. Trekboer's fixed calls need about 135 bytes. Franklin's Tomb shows green text where `SCREEN 0,1` should select orange.
 
 - The Dragon 64 BASIC module guide now describes each source file by purpose. Section 3 gives the fixed addresses and reserved space.
 - Dragon 64 BASIC tests cover two ways `DIM` runs out of memory. Both must report `?OM ERROR`, return to direct mode and preserve the stored program.
