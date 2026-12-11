@@ -173,7 +173,7 @@ BLKCPY  LDA     ,U+
         STA     ,X+
         LEAY    -1,Y
         BNE     BLKCPY
-        RTS
+GCR     RTS                     ; shared successful colour check
 
 * PCLS [c]: fill the current pages with colour c, the background by default [UM]: the first byte, then a forward
 * copy of each byte to the next
@@ -212,9 +212,9 @@ OPTCOL  JSR     <ZCHKCOM
 GETCOL  JSR     <ZCOMMA
 GETCL0  JSR     <ZGETBYT
         CMPB    #8
-        BHI     GFC2
-GCR     RTS
+        BLS     GCR
 GFC2    JMP     <ZFCERR
+        RMB     1               ; one spendable byte before COLVAL
 
 * COLVAL: colour B -> B = that colour in every pixel of a byte of the current mode: two colours, the foreground (all
 * ones) for an odd colour and black for an even one [BB bb2 gfx-modes, gfx-color, gfx-ppoint]; four colours, the

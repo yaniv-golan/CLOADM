@@ -556,6 +556,8 @@ These are hard rules for everyone who works on this ROM.
 
 * **Size pass 20, second step.** RENUM already loads U with the address of its match callback. A signed five-bit displacement from U reaches its line walker in two bytes and eight E. The simple-variable check reuses the return at the end of the name reader. Moving the 135-byte function spelling table to the lower bank moves those two savings into the tail. The image occupies 16,338 bytes and ten tail bytes are spendable.
 
+* **Shared colour-check return, package 21.** A colour from 0 through 8 branches to the existing byte-copy return. Larger values reach the same function-call error. This frees one byte before COLVAL and leaves every following address in place.
+
 ## 3. Memory map
 
 At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` (COLDMID) and U = `$0600` (the initial graphics page). Before that table was introduced the values were `$0000` and `$00AB`. Machine code can observe both, including saved copies on the stack.
@@ -573,6 +575,7 @@ At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` 
 | `$8754-$87DA` | In the current build, the function keyword spelling table (`KWFUNC`). |
 | `$9D3C` | In the current build, one free byte lies between the interrupt return and the fixed game IRQ entry. |
 | `$9D3D` | The production build checks that the game field IRQ entry, `GAMEIRQ`, stays here. The interrupt targets below give its observable behavior. |
+| `$9E84` | One available byte before COLVAL. |
 | `$A000-$A00D` | the published indirect calls, a word each [DOC pp. 4-5]: every word filled with one of our routines (the table below; `basic/vectbl.inc`). `tools/build-basic.js` puts it in between two routines, before one that nothing runs on into (the instruction before it an `RTS`, `RTI`, `BRA`, `LBRA`, `JMP` or `PULS` of PC) that starts at `$A000` (`SGN` in the current build), so it costs no byte; the build fails if no routine starts there (code that grows below `$A000` then goes in a module after it, as `EDIT` does). A mutant's build (tests only) puts it before the last such routine below `$A000` that its short branches still reach over and the code still fits after, the bytes between left `$FF`, or goes without it |
 | `GFXROOM` | Bytes left `$FF` immediately after the graphics routines, so that they can change size without moving the published jumps' operands. In the current build, the reservation is 8 bytes at `$A440-$A447`. |
 | `$B3B4` | In the current build, one free byte after LLIST keeps the following floating-point routines aligned. |
