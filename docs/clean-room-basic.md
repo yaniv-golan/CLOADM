@@ -577,7 +577,7 @@ At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` 
 | `$8754-$87DA` | In the current build, the function keyword spelling table (`KWFUNC`). |
 | `$9D3C` | In the current build, one free byte lies between the interrupt return and the fixed game IRQ entry. |
 | `$9D3D` | The production build checks that the game field IRQ entry, `GAMEIRQ`, stays here. The interrupt targets below give its observable behavior. |
-| `$9FF8-$9FFF` | PRTEND and PRTOFF reset output to the screen. |
+| `$9FF8-$9FFF` | In the current build, PRTEND and PRTOFF reset output to the screen. |
 | `$A000-$A00D` | the published indirect calls, a word each [DOC pp. 4-5]: every word filled with one of our routines (the table below; `basic/vectbl.inc`). `tools/build-basic.js` puts it in between two routines, before one that nothing runs on into (the instruction before it an `RTS`, `RTI`, `BRA`, `LBRA`, `JMP` or `PULS` of PC) that starts at `$A000` (`SGN` in the current build), so it costs no byte; the build fails if no routine starts there (code that grows below `$A000` then goes in a module after it, as `EDIT` does). A mutant's build (tests only) puts it before the last such routine below `$A000` that its short branches still reach over and the code still fits after, the bytes between left `$FF`, or goes without it |
 | `GFXROOM` | Bytes left `$FF` immediately after the graphics routines, so that they can change size without moving the published jumps' operands. In the current build, the reservation is 8 bytes at `$A440-$A447`. |
 | `$B3B4` | In the current build, one free byte after LLIST keeps the following floating-point routines aligned. |
@@ -589,8 +589,8 @@ At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` 
 | `$BD50-$BD51` | SOUND and JOYSTK share the jump through the function-call error hook. |
 | `$BD52` | Dig-It joystick entry, `DIGJOY`, at the start of `JOYIN`. |
 | `$BDC5-$BF5C` | In the current build, the statement spellings and statement dispatch table. |
-| `$BF5D-$BFD6` | BASIC routines and data following the keyword tables. |
-| `$BFD7-$BFEB` | POS, the LINE dispatcher and ABS end immediately before `ROMEND` at `$BFEC`. |
+| `$BF5D-$BFD6` | In the current build, BASIC routines and data following the keyword tables. |
+| `$BFD7-$BFEB` | In the current build, POS, the LINE dispatcher and ABS end immediately before `ROMEND` at `$BFEC`. |
 | `$BFEC-$BFEF` | Four tail bytes are kept free. |
 | `$BFF2-$BFFF` | the seven MC6809 hardware vectors (the SAM maps `$FFF2-$FFFF` here [HW]). The preceding word at `$BFF0-$BFF1` is reserved for the HD6309 trap at `$FFF0` on the 6309 CPU options. |
 
@@ -1569,6 +1569,10 @@ reproduce. Each is recorded with its black-box case.
 | `PRINT USING` E field of twelve or more places (`"############^^^^";1`) | prints garbage (`%1000000000E-10`) and runs over its own memory (`?SN ERROR IN 0` after it); on a fresh machine (bb10 `using-wide12`) `%1000000000E-10`, `%1234500000E-06%-1000000000E-10` for 12345;-1, BASIC still answering | `?FC ERROR`: a buffer overrun is never reproduced | `review-fixes`, `print-using-exp`, `using-wide12` |
 | Low RAM that one `RND` changes | 19-24, 44, 48 and more (its own scratch bytes) | 11, 49, 56, 59-63: ours' scratch bytes are where our direct page has them; no program sees a difference but by reading them [OWN: accepted, 2026-11-28] | `rnd-seq` (bb12, line 501) |
 
+
+### Graphics speed
+
+Long straight lines, box outlines, DRAW moves and large circles take about 1.7–2.2 times as long as on the original Dragon 64. Clearing to the background colour with PCLS takes about 1.33 times as long when the packed fill byte is zero. PAINT takes about 1.04 times as long.
 
 ### Known game compatibility gaps
 

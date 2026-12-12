@@ -71,7 +71,12 @@ check('the ROM as built: the table costs no byte (a routine starts at $A000)', b
 // A mutant's build (tests only) moves the table when the code before it grows or shrinks: still at $A000, after an
 // instruction that nothing runs on from, with the bytes between left $FF; or, where no such place fits, has none
 // Keep enough room after the table to test its placement when these edits move the nearest routine boundary.
-const roomAfterTable = (f, t) => f === 'd64basic.asm' ? t.replace('        INCLUDE "edit.inc"\n', 'EDIT    EQU     UNIMPL\nTXREADY JSR     $0197\n        JMP     READY\n') : t;
+const roomAfterTable = (f, t) => {
+  if (f !== 'd64basic.asm') return t;
+  const anchor = '        INCLUDE "edit.inc"\n';
+  if (!t.includes(anchor)) throw new Error(`mutant source not found: ${anchor}`);
+  return t.replace(anchor, 'EDIT    EQU     UNIMPL\nTXREADY JSR     $0197\n        JMP     READY\n');
+};
 for (const [name, edit] of [
   ['3 bytes more before it', (f, t) => (f === 'screen.inc' ? t.replace('CHROUT  JSR     $0179', '        NOP\n        NOP\n        NOP\nCHROUT  JSR     $0179')
     : roomAfterTable(f, t))],
