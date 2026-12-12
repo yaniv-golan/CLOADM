@@ -16,19 +16,7 @@ ISL1    RTS
 * the text pointer ends on the character after the name (and its subscripts). A simple variable that does not
 * exist is made only when VARCRE is nonzero (an assignment); otherwise X points at a 0. An array that does not
 * exist is made with 11 elements a dimension, or with the sizes given when DIMFLG is set (DIM).
-* PTRNEW: PTRGET for a variable that is made if it does not exist (an assignment)
-PTRNEW  INC     <VARCRE
-        BSR     PTRGET
-        CLR     <VARCRE
-        RTS
-* SIMVAR: PTRNEW for a simple numeric variable (FOR's, DEF FN's parameter): ?TM ERROR for a string, ?SN ERROR
-* for an array element, whose address may move
-SIMVAR  BSR     PTRNEW
-        TST     <VALTYP
-        LBNE    TMERR
-        CMPX    <ARYTAB
-        BLO     ISL1
-VARSYN  JMP     <ZSNERR
+
 * VNAME: the name at the text pointer into VARNAM, VALTYP = $FF for a string's ($ after it); the text pointer ends
 * on the character after it, which is in A
 VNAME   JSR     <ZCHRGOT
@@ -69,6 +57,20 @@ PG4     CMPX    <ARYTAB
         BRA     PG4
 PG6     LEAX    2,X
         RTS
+* PTRNEW: PTRGET for a variable that is made if it does not exist (an assignment)
+PTRNEW  INC     <VARCRE
+        BSR     PTRGET
+        CLR     <VARCRE
+        RTS
+* SIMVAR: PTRNEW for a simple numeric variable (FOR's, DEF FN's parameter): ?TM ERROR for a string, ?SN ERROR
+* for an array element, whose address may move
+SIMVAR  BSR     PTRNEW
+        TST     <VALTYP
+        LBNE    TMERR
+        CMPX    <ARYTAB
+        BLO     PG3
+VARSYN  JMP     <ZSNERR
+
 PG5     TST     <VARCRE
         BNE     PG7
         LDX     #ZEROV
@@ -126,11 +128,7 @@ AG1     PSHS    B
         JSR     <ZCHKCOM
         BEQ     AG1
         CMPA    #')'
-        BEQ     AG2
-        JMP     <ZSNERR
-* Both ROOMCK and the array-size carry checks reach this error jump.
-RCOM    JMP     OMERR
-AGOM    EQU     RCOM
+        BNE     VARSYN
 AG2     JSR     <ZCHRGET
 * AGLOOK: (B subscripts, the frame on the stack as above) find or make the array
 AGLOOK  STB     <NDIMS
@@ -152,6 +150,9 @@ AG4     LDB     4,X
         BEQ     AGELEM
 AGBS    LDB     #ERR_BS
 AGERR   JMP     <ZERROR
+* Both ROOMCK and the array-size carry checks reach this error jump.
+RCOM    JMP     OMERR
+AGOM    EQU     RCOM
 * a new array at ARYEND: each dimension's size from DIM (subscript + 1), or 11
 AGNEW   LDB     <NDIMS          ; the header: 5 + 2 per dimension
         CLRA

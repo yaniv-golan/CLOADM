@@ -560,6 +560,8 @@ These are hard rules for everyone who works on this ROM.
 
 * **PCLS and PCOPY timing, package 21.** For 30 clears in PMODE 4, `PCLS 1` now takes the recorded 162 fields. Default PCLS still takes 211 fields. Packed-zero fills keep the byte-copy path so PAINT retains its measured timings and partial picture when interrupted by BREAK. Nonzero fills store one byte every 15 E cycles. PCOPY transfers a fixed page in 768 words and uses the low byte of the final counter for a short delay. Both 400-copy loops now match the recorded 526 fields. The colour-return byte and the ten tail bytes pay for the two changes. POS and the LINE dispatcher now follow TROFF in the upper bank, and the printer reset routines precede the published table at `$A000`.
 
+* **Shared exits, package 22.** Dragon 64 BASIC frees 15 bytes by sharing returns and error exits and moving POKE. Fourteen are together before the cassette code. The FIRQ and NMI handlers share their return, freeing one byte at `$8168`. Each short conditional branch costs three cycles in either direction. Reversing its condition lets one path fall through and the other reach an existing instruction. RUN and array parsing share syntax errors, and the integer converter shares its positive range check with GETIDX. The expression loops return through the last byte of POKE. Moving POKE puts the savings next to the graphics routines. The size step occupies 16,333 bytes.
+
 ## 3. Memory map
 
 At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` (COLDMID) and U = `$0600` (the initial graphics page). Before that table was introduced the values were `$0000` and `$00AB`. Machine code can observe both, including saved copies on the stack.
@@ -571,15 +573,20 @@ At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` 
 | `$8000-$8005` | a `JMP` to the keyboard poll at `$BBE5`, so that `$8000-$8001` read `$7E $BB`, CROSS-LIB's sign of a Dragon [third-party interface: CROSS-LIB's Dragon detection; otherwise its games scan a CoCo keyboard]; `$8003-$8005` `$FF`. Nothing is published there [DOC] (`PRTOFF`, there before, is in `screen.inc`) |
 | `$8006-$8029` | the published entry points, a 3-byte jump each [DOC pp. 4-5]: a `JMP` to our routine where it does what the page says, `$FF` where none of ours does (the table below; `tests/basic-entry.test.js`) |
 | `$802A-...` | the modules, in the order of section 4, packed, around the table at `$A000` |
+| `$8168` | In the current build, one byte is available between IRQ1 and FIRQSV. |
+| `$8169-$8170` | In the current build, FIRQSV acknowledges the cartridge line and returns through NMISRV. |
 | `$83ED-$83EF` | In the current build, three unoccupied bytes (`FISHROOM`) can hold a fixed-address jump for Fishy Business. |
-| `$85E5-$85E6` | In the current build, `EXSN` jumps through the syntax-error RAM hook here. |
-| `$860C` | In the current build, one free byte (`LINROOM`) precedes the line-number reader. |
-| `$8754-$87DA` | In the current build, the function keyword spelling table (`KWFUNC`). |
+| `$84EB` | In the current build, the default EXEC target and empty statements share the return at the end of USEOL. |
+| `$85ED-$85EE` | In the current build, `EXSN` jumps through the syntax-error RAM hook here. |
+| `$860A` | In the current build, one free byte (`LINROOM`) precedes the line-number reader. |
+| `$8750-$87D6` | In the current build, the function keyword spelling table (`KWFUNC`). |
+| `$8FAE-$8FBA` | In the current build, POKE shares its last byte with the arithmetic loops. |
 | `$9D3C` | In the current build, one free byte lies between the interrupt return and the fixed game IRQ entry. |
 | `$9D3D` | The production build checks that the game field IRQ entry, `GAMEIRQ`, stays here. The interrupt targets below give its observable behavior. |
 | `$9FF8-$9FFF` | In the current build, PRTEND and PRTOFF reset output to the screen. |
 | `$A000-$A00D` | the published indirect calls, a word each [DOC pp. 4-5]: every word filled with one of our routines (the table below; `basic/vectbl.inc`). `tools/build-basic.js` puts it in between two routines, before one that nothing runs on into (the instruction before it an `RTS`, `RTI`, `BRA`, `LBRA`, `JMP` or `PULS` of PC) that starts at `$A000` (`SGN` in the current build), so it costs no byte; the build fails if no routine starts there (code that grows below `$A000` then goes in a module after it, as `EDIT` does). A mutant's build (tests only) puts it before the last such routine below `$A000` that its short branches still reach over and the code still fits after, the bytes between left `$FF`, or goes without it |
 | `GFXROOM` | Bytes left `$FF` immediately after the graphics routines, so that they can change size without moving the published jumps' operands. In the current build, the reservation is 8 bytes at `$A440-$A447`. |
+| `$ADD7-$ADE4` | In the current build, 14 available bytes immediately precede the cassette routines. |
 | `$B3B4` | In the current build, one free byte after LLIST keeps the following floating-point routines aligned. |
 | `$B468` | In the current build, one free byte lies immediately before the game FIRQ return. |
 | `$B469` | The production build checks that the game FIRQ return, `GAMEFIR`, stays here. |
@@ -698,13 +705,13 @@ The memory map in section 3 gives addresses for public entries and reserved spac
 | `program.inc` | Storing, finding, deleting, listing and renumbering program lines, plus routines placed here for space. |
 | `crunch.inc` | crunching a typed line to tokens |
 | `vars.inc` | Variable lookup, array allocation and subscripting, DIM and assignment, plus routines placed here for space. |
-| `expr.inc` | the expression evaluator: precedence, relations, `NOT` / `AND` / `OR`, `&H` / `&O`, function dispatch, type checks, integer conversions |
+| `expr.inc` | the expression evaluator: precedence, relations, `NOT` / `AND` / `OR`, `&H` / `&O`, function dispatch, type checks, integer conversions and `POKE` |
 | `strings.inc` | temporary descriptors, string space allocation and garbage collection, literals, joining, comparison |
 | `print.inc` | `PRINT` (`;`, `,`, `TAB(`, `@`), `?`, `PRINT #-1` |
 | `flow.inc` | `IF` / `THEN` / `ELSE`, `FOR` / `NEXT`, `ON ... GOTO/GOSUB` |
 | `strfunc.inc` | `LEN`, `ASC`, `CHR$`, `LEFT$`, `RIGHT$`, `MID$`, `STR$`, `VAL`, `INSTR`, `STRING$`, `HEX$`, `INKEY$`, `CLEAR` |
 | `mathfn.inc` | Numeric functions, polynomial approximations and pseudorandom numbers, plus routines placed here for space. |
-| `misc.inc` | `PEEK`, `POKE`, `EXEC`, `USR` / `DEF USR`, `DEF FN` / `FN`, `VARPTR`, `MEM`, `POS`, `TIMER` |
+| `misc.inc` | `EXEC`, `USR` / `DEF USR`, `DEF FN` / `FN`, `VARPTR`, `MEM`, `POS`, `TIMER` |
 | `io.inc` | `READ` / `DATA` / `RESTORE`, `INPUT`, `LINE INPUT` (and from the tape, `#-1`) |
 | `using.inc` | `PRINT USING` |
 | `fp.inc` | Floating-point arithmetic, comparison, packing, normalization and rounding, plus routines placed here for space. |

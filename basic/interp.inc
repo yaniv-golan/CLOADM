@@ -96,7 +96,6 @@ EXFUNC  JSR     <ZCHRGET        ; a function name as a statement: TIMER = n
         BNE     EXSN
         JSR     <ZCHRGET
         JMP     TIMERS
-EXRTS   RTS
 
 CONT    BNE     EXSN
         LDD     <OLDTXT
@@ -122,7 +121,6 @@ CGFLAG  CMPA    #T_ELSE         ; ELSE ends a statement too
         SUBA    #'0'
         SUBA    #-'0'           ; C set for '0'-'9', Z set for 0; A unchanged
 CG2     RTS
-EXSN    JMP     <ZSNERR
 
 * CHKCOM: CHRGOT, and Z set for a ','
 CHKCOM  JSR     <ZCHRGOT
@@ -130,8 +128,8 @@ CHKCOM  JSR     <ZCHRGOT
         RTS
 * ENDCHK: the statement must end here (?SN ERROR)
 ENDCHK  JSR     <ZCHRGOT
-        BNE     EXSN
-        RTS
+        BEQ     CG2
+EXSN    JMP     <ZSNERR
 * SYNCHR: the character at the text pointer must be B; take it and the next one. SYNEQ: it must be =
 LPAREN  LDB     #'('            ; LPAREN, RPAREN, COMMA: the character must be ( ) or , ; take it
         FCB     $8C             ; (CMPX #: skips the next LDB, as the two below)
@@ -185,7 +183,7 @@ LGDIG   STA     <RNLEN
 * ---------------- END, STOP, CONT, REM, TRON, TROFF ----------------
 * CONTMD: 0 = CONT goes on after the statement at OLDTXT (STOP, END); 1 = OLDTXT is just before a statement
 * (BREAK). BASESP keeps the stack as it was, so the FOR and GOSUB frames are there for CONT.
-END     BNE     GOSN
+END     BNE     EXSN
 END1    CLR     <CONTMD
         BSR     DIRCHK
         BEQ     ENDRUN
@@ -197,7 +195,7 @@ END1    CLR     <CONTMD
         STX     <BASESP
 ENDRUN  BRA     STOP3
 
-STOP    BNE     GOSN
+STOP    BNE     EXSN
         CLR     <CONTMD
         LEAX    2,S
         BRA     STOP0X
@@ -253,7 +251,10 @@ NXT3    CMPA    #T_REM
 NXT4    LDA     ,X+
         BNE     NXT4
 NXT9    RTS
-* The GO/RETURN and END/STOP error branches can all reach this jump.
+* A quoted filename without DOS gives ?UL [BB bb21 dos-nodisk-load].
+RUNARG  CMPA    #'"'
+        LBEQ    ULERR
+* Other RUN arguments share the syntax exit with GO and RETURN.
 GOSN    JMP     <ZSNERR
 
 * ---------------- GOTO, GOSUB, RETURN ----------------
@@ -340,8 +341,3 @@ RUN1    JSR     RUNHKS
         CLRB
         STD     <CURLIN
         JMP     CL3
-
-* A quoted filename without DOS gives ?UL [BB bb21 dos-nodisk-load].
-RUNARG  CMPA    #'"'
-        LBEQ    ULERR
-        JMP     <ZSNERR

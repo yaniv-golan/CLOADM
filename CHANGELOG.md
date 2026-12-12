@@ -10,6 +10,8 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- Dragon 64 BASIC frees 15 bytes by sharing returns and error exits and moving POKE. Fourteen are together before the cassette code. The FIRQ and NMI handlers share their return, freeing one byte at `$8168`.
+
 - Known slowdown in Dragon 64 BASIC graphics. Long straight lines, box outlines, DRAW moves and large circles take about 1.7–2.2 times as long as on the original Dragon 64. Clearing to the background colour with PCLS takes about 1.33 times as long when the packed fill byte is zero. PAINT takes about 1.04 times as long.
 
 - Dragon 64 BASIC now clears nonzero graphics fill bytes faster. In PMODE 4, 30 calls to `PCLS 1` take the original 162 fields. Zero fills keep the forward copy used by the PAINT timing cases. The two 400-copy PCOPY loops fall from 798 fields to the original 526.

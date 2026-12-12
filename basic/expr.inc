@@ -119,7 +119,14 @@ EAD3     CMPA    #T_PLUS
         JSR     FNEG            ; -: the negative added
 EAD4    JSR     FADD
         BRA     EAD0
-EVRTS2  RTS
+* POKE address, value
+POKE    JSR     EVADR
+        PSHS    D
+        JSR     COMBYT
+        PULS    X
+        STB     ,X
+EVRTS2  RTS                     ; also returns from expression loops
+
 * * and /
 EVMUL   BSR     EVNEG
         FCB     $8C
@@ -246,9 +253,8 @@ CHKSP   PSHS    D
         SUBD    #48
         CMPD    <ARYEND
         PULS    D
-        BLO     CHKSP1
-        RTS
-CHKSP1  JMP     OMERR
+        BHS     CK1
+        JMP     OMERR
 
 * PUSHV: the value just evaluated onto the stack (under the caller's return address): a number packed (5 bytes)
 * and 0, or the descriptor pointer and $FF. POPARG takes it back: a number into ARG, a string into ARGSTR;
@@ -298,15 +304,12 @@ INTCNV  JSR     <ZCHKNUM        ; include the jump in the integer-conversion cyc
         BNE     EXPFC
         LDD     <FACM+2
         TST     <FACSGN
-        BMI     IC1
-        TSTA
-        BMI     ICFC
-        RTS
-IC1     CMPD    #$8000
+        BPL     IDXCHECK
+        CMPD    #$8000
         LBLS    NEGD
 ICFC    JMP     <ZFCERR
 GETIDX  BSR     INTCNV
-        TSTA
+IDXCHECK TSTA
         BMI     ICFC
         RTS
 * GETADR: FAC as an address, 0-65535, in D (?FC ERROR otherwise)
@@ -320,18 +323,16 @@ GETADR  JSR     <ZCHKNUM
         LDD     <FACM
         BNE     EXPFC
         LDD     <FACM+2
-        RTS
+ADRRET  RTS
 * GETBYT: an expression 0-255 into B (and D)
 GETBYT  JSR     <ZEVNUM
 CNVBYT  BSR     GETADR
         TSTA
-        BNE     BYTEFC
-        RTS
-
-BADADDR BSR     INTCNV          ; signed high byte at the error hook
-        BRA     ICFC
-BYTEFC  BPL     ICFC            ; 256..32767: the high byte of the integer
+        BEQ     ADRRET
+        BPL     ICFC            ; 256..32767: the high byte of the integer
 EXPFC   LDA     <FACEXP         ; 32768 and up: its floating-point exponent
+        BRA     ICFC
+BADADDR BSR     INTCNV          ; signed high byte at the error hook
         BRA     ICFC
 
 * &H hexadecimal and &O octal numbers (&nn is octal) [UM]. An octal number takes 8 and 9 as digits too, x 8 and

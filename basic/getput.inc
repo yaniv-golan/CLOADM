@@ -155,7 +155,12 @@ GQ9A    STX     <GPBUF
         DEC     <GPROWS
         BNE     GQ8
         LEAS    6,S
-        RTS
+GA3     RTS
+
+* GPARY: X = the numeric array VARNAM (its name, size, dimensions...); ?FC ERROR if there is none [BB bb2
+* gfx-errors: GET into an array not DIMmed]
+GPARY   JSR     ARYFND
+        BCS     GA3
 GPFC    JMP     <ZFCERR
 
 * BITCPY: Y bits from X (from bit SMASK on) to U (from bit DMASK on), each new bit GPLUT's for the two old ones
@@ -192,9 +197,3 @@ BC6     LSR     <DMASK
 BC7     LEAY    -1,Y
         BNE     BITCPY
         RTS
-
-* GPARY: X = the numeric array VARNAM (its name, size, dimensions...); ?FC ERROR if there is none [BB bb2
-* gfx-errors: GET into an array not DIMmed]
-GPARY   JSR     ARYFND
-        BCC     GPFC
-GA3     RTS

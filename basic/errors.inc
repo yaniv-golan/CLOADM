@@ -112,7 +112,7 @@ ERR1    JSR     CRLF
 * US6).
 USEOL   TST     <USANY
         LBNE    CRLF
-        RTS
+EXRTS   RTS                     ; EXECST returns here for an empty statement
 
 * PEEK(address)
 PEEK    JSR     GETADR

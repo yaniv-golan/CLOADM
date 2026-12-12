@@ -157,9 +157,9 @@ IRQDLY  MUL                     ; original's 104, which lengthens the period it 
         MUL                     ; G, whose median periods hold it) [BB bb2 snd-play-pitch]
         ABX
 IRQ1    RTI
+        RMB     1               ; available between the two interrupt handlers
 * FIRQ: the cartridge line; acknowledge PIA 1 CB1
 FIRQSV  PSHS    A
         LDA     PIA1B
         PULS    A
-        RTI
-NMISRV  RTI
+NMISRV  RTI                     ; FIRQ returns here too, with the short frame

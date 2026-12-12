@@ -402,13 +402,7 @@ USPOWT  DEC     ,S
         LDX     #FPT1
         JMP     FMULX
 
-* POKE address, value
-POKE    JSR     EVADR
-        PSHS    D
-        JSR     COMBYT
-        PULS    X
-        STB     ,X
-        RTS
+        RMB     14              ; room for GET before the cassette entries
 
         INCLUDE "cassette.inc"
 DRVEC   EQU     DEVD1+2
