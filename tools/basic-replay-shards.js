@@ -147,6 +147,38 @@ const reviewedFields = {
       ['frames', 4129, 4126],
     ],
   },
+  // GET without G copies bytes. Line 210 is the only coarse GET in gfx-getput.
+  'gfx-getput': {
+    before: '401a23becdc85ab6c6bce47c99d68ff141c7406318801484c9bfc601a1488e90',
+    edits: [['frames', 8772, 8771]],
+  },
+  // Line 60 copies the pattern before PUT displays it.
+  'put-pattern-no-g': {
+    before: '6be38daa1f2c3fba88e23c62c2b426c73d690805086de21506f96717b212d864',
+    edits: [['frames', 2098, 2097]],
+  },
+  // Line 20 and line 21 each run GET 400 times. Their final CLS moves with them.
+  'time-gfx-get': {
+    before: 'ef792630498ea1c659809aa82df2cb3b1ee252fce7fe71e1a7e31257ec93d782',
+    edits: [
+      ['clears.0.frame', 6850, 2927],
+      ['flags.0.frame', 6850, 2927],
+      ['flags.1.frame', 6850, 2927],
+      ['frames', 6872, 2949],
+      ['transcript.0', ' 638', ' 305'],
+      ['transcript.1', ' 4220', ' 630'],
+    ],
+  },
+  // The setup GET on line 12 finishes a frame earlier. Both PUT readings
+  // and all 23 rows recorded during the final CLS stay the same.
+  'time-gfx-put': {
+    before: 'ef8eff3b6a8e9685e286afea2075a2f091f9ca4aa1df387ec9f034863322ecb5',
+    edits: [
+      ['clears.0.frame', 3399, 3398],
+      ...Array.from({ length: 23 }, (_, i) => ['flags.' + i + '.frame', 3399, 3398]),
+      ['frames', 3421, 3420],
+    ],
+  },
 };
 const REFRESH = [
   // name, transcript [index, old text, new text], old CLS frame (null: no flag or clear event), old frames, frame shift
@@ -158,7 +190,7 @@ const REFRESH = [
   ['dos-nodisk-load', [[9, '?SN ERROR', '?UL ERROR']], null, 313, 0], // package 11 item 1, bb21
   ...Object.keys(reviewedFields).map(name => [name]),
 ];
-const FIDELITY = 'tools/basic-replay-shards.js --refresh-records applies the five reviewed graphics timing edits, the bb21 quoted RUN error (package 11 item 1), five bb16 PLAY rows (package 13 item 1), and five PCLS/PCOPY rows (package 21) to the pinned records.';
+const FIDELITY = 'tools/basic-replay-shards.js --refresh-records applies the five reviewed graphics timing edits, the bb21 quoted RUN error (package 11 item 1), five bb16 PLAY rows (package 13 item 1), five PCLS/PCOPY rows (package 21), and four GET rows (package 22) to the pinned records.';
 // The refreshed rows, pure (it writes nothing): { rows: [[name, digest]] in REFRESH's order, fidelity }. Each record is
 // the pinned reference build's run of the case, its old counts and CLS frame asserted before they are replaced.
 function refreshedRows() {

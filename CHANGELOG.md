@@ -10,6 +10,8 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- Dragon 64 BASIC speeds up GET without G. The 400 calls on 11 × 11 and 41 × 41 rectangles now take 305 and 630 fields, down from 638 and 4,220. The original measurements are 294 and 620. PUT holds at 592 and 595.
+
 - Dragon 64 BASIC frees 15 bytes by sharing returns and error exits and moving POKE. Fourteen are together before the cassette code. The FIRQ and NMI handlers share their return, freeing one byte at `$8168`.
 
 - Known slowdown in Dragon 64 BASIC graphics. Long straight lines, box outlines, DRAW moves and large circles take about 1.7–2.2 times as long as on the original Dragon 64. Clearing to the background colour with PCLS takes about 1.33 times as long when the packed fill byte is zero. PAINT takes about 1.04 times as long.

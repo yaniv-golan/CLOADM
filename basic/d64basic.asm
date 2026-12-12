@@ -276,7 +276,7 @@ MSCNT   EQU     USPOS           ; open (their places are on the stack)
 MSDEP   EQU     USANY
 DRFLG   EQU     USKIND          ; DRAW: the prefixes for the next move (1: B, 2: N), a move's length
 DRLEN   EQU     USEXP
-GPDIR   EQU     USNB            ; GET ($FF) or PUT (0); the action (a truth table); the rows; the array's next bit
+GPDIR   EQU     USNB            ; GET ($FF, $7F after widening) or PUT (0); the action (a truth table); the rows; the array's next bit
 GPLUT   EQU     USNA
 GPROWS  EQU     USNEG
 GPRB    EQU     USK
@@ -401,8 +401,6 @@ USPOWT  DEC     ,S
         PULS    B
         LDX     #FPT1
         JMP     FMULX
-
-        RMB     14              ; room for GET before the cassette entries
 
         INCLUDE "cassette.inc"
 DRVEC   EQU     DEVD1+2

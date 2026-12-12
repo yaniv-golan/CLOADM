@@ -30,7 +30,7 @@ PUTST   CLRB
         JSR     <ZCHKNUM
         JSR     GPARY
         PSHS    X               ; 0,S the array, 2,S x2, 4,S y2
-        LDB     #%11100         ; (GET copies the screen as PSET does; bit 4: GET without G, PUT with no action)
+        LDB     #%10001100         ; (GET copies the screen as PSET does; bit 7: GET without G, PUT with no action)
         JSR     <ZCHKCOM
         BNE     GQ4
         JSR     <ZCHRGET
@@ -60,19 +60,16 @@ GQ4     STB     <GPLUT
         STA     <GXY+1
         LDA     <GPLUT
         ANDA    <GPDIR
-        BITA    #$10
-        BEQ     GQ5B            ; only GET without G widens the span to whole bytes
-        PSHS    B
-        LDB     #7
-        LDA     3,U
-        ASLA
-        BPL     GQ5A
-        LSRB                   ; seven becomes three
-GQ5A    TFR     B,A
-        ORB     ,S+
-        COMA
+        TSTA
+        BPL     GQ5B            ; PUT and exact GET keep their endpoints
+        LSR     <GPDIR          ; positive for the byte loop, negative for exact GET
+        LDA     3,U             ; $80 or $C0 becomes $F8 or $FC
+        ASRA
+        ASRA
+        ASRA
+        ASRA
         ANDA    <GXY+1
-        STA     <GXY+1
+        STA     <GXY+1          ; rounding the start suffices. Ceil(bits/8) includes the last byte.
 GQ5B    SUBB    <GXY+1         ; pixels minus one
         LDA     3,U
         ASLA                    ; four colours: two bits per pixel
@@ -130,13 +127,15 @@ GQ7A    PULS    B
 GQ8     LDA     <GXY+1
         LDB     <GXY+3
         JSR     GPIXM
-        TFR     A,B
-        LSRB
-        PSHS    A
-        ANDB    ,S
-        EORB    ,S+             ; the pixel's first bit
-        LDA     <GPRB
         LDU     <GPBUF
+        LDB     >GPDIR          ; extended access keeps the mask path at 33 cycles
+        BGT     GTGET
+        STA     <SMASK
+        LDB     <SMASK
+        LSRB
+        COMB
+        ANDB    <SMASK          ; first bit = mask AND NOT (mask >> 1)
+        LDA     <GPRB
         TST     <GPDIR
         BNE     GQ9
         EXG     X,U
@@ -151,7 +150,7 @@ GQ9     STD     <DMASK          ; (and SMASK)
         LDA     <DMASK
 GQ9A    STX     <GPBUF
         STA     <GPRB
-        INC     <GXY+3
+GTNEXT  INC     <GXY+3
         DEC     <GPROWS
         BNE     GQ8
         LEAS    6,S
@@ -162,6 +161,17 @@ GA3     RTS
 GPARY   JSR     ARYFND
         BCS     GA3
 GPFC    JMP     <ZFCERR
+
+* A whole byte even for a short last group. The low byte of 256 decrements to 255.
+GTGET   LDB     <BINVAL+1
+        DECB
+GTCOPY  LDA     ,X+
+        STA     ,U+
+        JSR     COLMN           ; discarded result. Normal output costs 28 cycles, preserving B, X, U.
+        SUBB    #8
+        BCC     GTCOPY
+        STU     <GPBUF
+        BRA     GTNEXT
 
 * BITCPY: Y bits from X (from bit SMASK on) to U (from bit DMASK on), each new bit GPLUT's for the two old ones
 BITCPY  CLRB

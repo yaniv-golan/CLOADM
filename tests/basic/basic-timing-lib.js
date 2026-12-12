@@ -16,6 +16,8 @@ const ceiling = (real) => Math.max(real * (1 + TOL), real + 1);
 const within = (got, real, upper = ceiling(real)) => got >= real && got <= upper;
 // The page loops with tighter measured ceilings. The lower bound is always bb20's original reading.
 const PAGE_CEILINGS = new Map([
+  ['time-gfx-get GET 11 x 11', 308],
+  ['time-gfx-get GET 41 x 41', 651],
   ['time-gfx-pcls PCLS 1', 162],
   ['time-gfx-pcopy PCOPY 1 TO 2', 526],
   ['time-gfx-pcopy PCOPY 1 TO 3', 526],
@@ -126,8 +128,6 @@ const OPEN = new Map([
   ['time-gfx-draw-move DRAW D$', 158],
   ['time-gfx-draw-move DRAW D$+D$', 311],
   ['time-gfx-draw-move DRAW D$+D$+D$', 467],
-  ['time-gfx-get GET 11 x 11', 638],
-  ['time-gfx-get GET 41 x 41', 4220],
   ['time-gfx-pcls PCLS', 211],
   ['time-gfx-put PUT 11 x 11 PRESET', 595],
 ]);
