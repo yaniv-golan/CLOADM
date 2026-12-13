@@ -1583,6 +1583,17 @@ reproduce. Each is recorded with its black-box case.
 
 Long straight lines, box outlines, DRAW moves and large circles take about 1.7–2.2 times as long as on the original Dragon 64. Clearing to the background colour with PCLS takes about 1.33 times as long when the packed fill byte is zero. PAINT takes about 1.04 times as long.
 
+### GET and PUT internals
+
+Making GET without G faster changed three internal details of GET and PUT (accepted 2026-12-13).
+PUT takes the same time and draws the same screen as before.
+
+* An interrupt that arrives during the bit-mask step of PUT, or of GET with G, is acknowledged up to 4 cycles earlier
+  or later than before. The statement's total time and its screen and array writes do not change.
+* That step keeps its working byte at `$11` instead of pushing it on the stack.
+* PUT with no action word, and GET without G, leave 140 at address 184 (`$B8`) where they left 28. BASIC does not
+  read this byte before writing it again, but a program can see it with `PEEK(184)`.
+
 ### Known game compatibility gaps
 
 Three games are deferred beyond this release.
