@@ -1585,7 +1585,7 @@ Long straight lines, box outlines, DRAW moves and large circles take about 1.7â€
 
 ### GET and PUT internals
 
-Making GET without G faster changed three internal details of GET and PUT (accepted 2026-12-13).
+Making GET without G faster changed the following internal details of GET and PUT (accepted 2026-12-13).
 PUT takes the same time and draws the same screen as before.
 
 * An interrupt that arrives during the bit-mask step of PUT, or of GET with G, is acknowledged up to 4 cycles earlier
@@ -1593,6 +1593,8 @@ PUT takes the same time and draws the same screen as before.
 * That step keeps its working byte at `$11` instead of pushing it on the stack.
 * PUT with no action word, and GET without G, leave 140 at address 184 (`$B8`) where they left 28. BASIC does not
   read this byte before writing it again, but a program can see it with `PEEK(184)`.
+* GET without G can also leave different values at `$0B`, `$10`, `$11` and `$B7`. GET and PUT write these working
+  bytes before reading them again, but a program can see them with `PEEK`.
 
 ### Known game compatibility gaps
 
@@ -1752,7 +1754,7 @@ Users!", page 7, and OWNER-SPEC]; the tests are `tests/basic-hook-*.test.js` and
 |---|---|---|
 | `$0164`, `$0167` | at every keyboard wait of line input (the prompt, `INPUT`, `LINE INPUT`) and of `EDIT`, after each poll, including when both slots contain their cold-start `RTS`; `$0167` also from `JSR [$A002]` before the character is written | A the key (0: none), B and X the caller's; a hook may replace A. From `$A002`: A the character, and the A the hook returns is the one written |
 | `$016A` | a character about to be written: to the screen, to the tape (`PRINT #-1`, `CSAVE ,A`) and to the printer | A the character; X the cursor's screen address (screen), the place in the block (tape), or the printer port (printer); a hook may replace A and X on every path. On the tape B is the place's index in the block and must be kept |
-| `$0173`, `$0176`, `$0194` | `RUN`, with or without a line number, in this order, before the variables are cleared | For `RUN n`, D the line number parsed, and the value a hook leaves in D is the line `RUN` looks up; for a plain `RUN`, D is whatever the last line number parsed left, and the D a hook returns is stored but not used |
+| `$0173`, `$0176`, `$0194` | `RUN`, with or without a line number, in this order, before the variables are cleared | For `RUN n`, D holds the parsed line number. BASIC looks up the line the hooks leave in D. For plain `RUN`, D comes from `BINVAL` (`$0A-$0B`), so B can still hold the value left by GET. BASIC stores the returned D but does not use it |
 | `$0179` | at the start of every character written through `CHROUT` (not `$800C`, which writes to the screen directly and calls only `$016A`) | A the character; the A it returns is the one written |
 | `$0182` | a typed line ended with ENTER or BREAK (at the prompt, `INPUT` and `LINE INPUT`), and at a warm reset | B the line's length (0 at a warm reset); a hook may shorten the line by returning a smaller B |
 | `$018B` | each expression about to be evaluated, and at a warm reset | the text pointer (`$A6`) at the expression; at a warm reset nothing is passed |

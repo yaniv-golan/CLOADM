@@ -65,6 +65,7 @@ PRC3    JSR     <ZCHRGET
         RTS
 * COLMN: the output's column in A (Z set at 0): the screen's (0-31), or on the printer (DEVNUM $FE: LLIST, PRINT #-2
 * and a POKE 111,254) the printer's, PCOL, which PRTOUT counts. Keeps B.
+* GET uses this routine to pace its byte loop. See tests/basic-timing-get.test.js.
 COLMN   LDA     <DEVNUM
         CMPA    #$FE
         BNE     COLM1
