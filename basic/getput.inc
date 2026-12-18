@@ -41,11 +41,10 @@ PUTST   CLRB
         BEQ     GQ3
 GPSN    JMP     <ZSNERR
 GQ1     LDX     #GPACT
-GQ2     CMPA    ,X++
-        BEQ     GQ2A
-        TST     ,X
+GQ2     TST     ,X
+        BEQ     GPSN
+        CMPA    ,X++
         BNE     GQ2
-        BRA     GPSN
 GQ2A    LDB     -1,X
 GQ3     JSR     <ZCHRGET
 GQ4     STB     <GPLUT
@@ -76,13 +75,7 @@ GQ5B    SUBB    <GXY+1         ; pixels minus one
         BPL     GQ6
         ASLB
         INCB
-GQ6     TFR     B,A             ; bits minus one fits a byte in every mode, even a full row
-        LSRA
-        LSRA
-        LSRA
-        INCA
-        STA     <GPRB           ; ceil(bits / 8)
-        CLRA
+GQ6     CLRA
         ADDD    #1
         STD     <BINVAL         ; BITCPY needs the actual count, up to 256
         LDA     2,U
@@ -95,9 +88,12 @@ GQ6     TFR     B,A             ; bits minus one fits a byte in every mode, even
         SUBB    <GXY+3
         INCB
         STB     <GPROWS
-        TFR     B,A
-* the array must hold rows x bytes a row [OWN]
-        LDB     <GPRB
+        LDA     <BINVAL+1
+        DECA                    ; bits minus one fits a byte, including a full row
+        LSRA
+        LSRA
+        LSRA
+        INCA                    ; ceil(bits / 8)
         MUL
         PSHS    D
         LDX     2,S
@@ -115,12 +111,11 @@ GQ6     TFR     B,A             ; bits minus one fits a byte in every mode, even
         LDA     4,X             ; GET: an element of the array is ?BS ERROR from now on [BB bb2 gfx-getarray]
         ORA     #$80
         STA     4,X
-GQ7A    PULS    B
+GQ7A    PULS    B,U
         ABX
         STX     <GPBUF
         LDA     #$80
         STA     <GPRB           ; the array's next bit
-        LEAS    2,S
 * each row: GET from the screen to the array, PUT from the array to the screen; the array's bits run on from one
 * row to the next, with no bits left over at a row's end [BB bb2 gfx-getput pmode4-coarse, the PUT of a 10-pixel
 * wide rectangle]
@@ -128,7 +123,7 @@ GQ8     LDA     <GXY+1
         LDB     <GXY+3
         JSR     GPIXM
         LDU     <GPBUF
-        LDB     >GPDIR          ; extended access keeps the mask path at 33 cycles
+        LDB     <GPDIR
         BGT     GTGET
         STA     <SMASK
         LDB     <SMASK
@@ -174,22 +169,18 @@ GTCOPY  LDA     ,X+
         BRA     GTNEXT
 
 * BITCPY: Y bits from X (from bit SMASK on) to U (from bit DMASK on), each new bit GPLUT's for the two old ones
-BITCPY  CLRB
+BITCPY  LDB     <GPLUT
         LDA     ,X
         ANDA    <SMASK
         BEQ     BC1
-        LDB     #2
+        LSRB                    ; the source selects a pair of results
+        LSRB
 BC1     LDA     ,U
         ANDA    <DMASK
         BEQ     BC2
-        INCB
-BC2     LDA     <GPLUT
-BC3     DECB
-        BMI     BC4
-        LSRA
-        BRA     BC3
-BC4     LDB     <DMASK
-        LSRA
+        LSRB                    ; the old destination selects one of that pair
+BC2     LSRB
+        LDB     <DMASK          ; preserve the selected bit in carry
         BCS     BC5
         COMB
         ANDB    ,U
@@ -207,3 +198,5 @@ BC6     LSR     <DMASK
 BC7     LEAY    -1,Y
         BNE     BITCPY
         RTS
+
+        RMB     17              ; keep GETITM and all later code fixed

@@ -180,7 +180,8 @@ const reviewedFields = {
     ],
   },
 };
-const REFRESH = [
+const { graphics, applyTiming } = require('./basic-graphics-timing.js');
+const prior = [
   // name, transcript [index, old text, new text], old CLS frame (null: no flag or clear event), old frames, frame shift
   ['time-gfx-c-arc', [[3, ' 414', ' 428'], [4, ' 679', ' 693']], 4652, 4661, 28],
   ['time-gfx-draw-scale', [[0, ' 24', ' 25'], [1, ' 22', ' 24'], [2, ' 22', ' 24']], 2095, 2104, 4],
@@ -190,7 +191,8 @@ const REFRESH = [
   ['dos-nodisk-load', [[9, '?SN ERROR', '?UL ERROR']], null, 313, 0], // package 11 item 1, bb21
   ...Object.keys(reviewedFields).map(name => [name]),
 ];
-const FIDELITY = 'tools/basic-replay-shards.js --refresh-records applies the five reviewed graphics timing edits, the bb21 quoted RUN error (package 11 item 1), five bb16 PLAY rows (package 13 item 1), five PCLS/PCOPY rows (package 21), and four GET rows (package 22) to the pinned records.';
+const REFRESH = [...prior, ...Object.keys(graphics).filter(n => !prior.some(([name]) => name === n)).map(n => [n])];
+const FIDELITY = 'tools/basic-replay-shards.js --refresh-records applies the five reviewed graphics timing edits, the bb21 quoted RUN error (package 11 item 1), five bb16 PLAY rows (package 13 item 1), five PCLS/PCOPY rows (package 21), four GET rows (package 22), then 6 graphics timing rows (package 25) to the pinned records.';
 // The refreshed rows, pure (it writes nothing): { rows: [[name, digest]] in REFRESH's order, fidelity }. Each record is
 // the pinned reference build's run of the case, its old counts and CLS frame asserted before they are replaced.
 function refreshedRows() {
@@ -219,8 +221,9 @@ function refreshedRows() {
           parent[key].splice(index, before.length, ...after);
         }
       }
-      return [name, digest(record)];
+      return applyTiming(name, record, digest);
     }
+    if (!edits) return applyTiming(name, record, digest);
     for (const [index, before, after] of edits) {
       assert.equal(record.transcript[index], before);
       record.transcript[index] = after;
@@ -233,7 +236,7 @@ function refreshedRows() {
     }
     assert.equal(record.frames, frames);
     record.frames += shift;
-    return [name, digest(record)];
+    return applyTiming(name, record, digest);
   });
   return { rows, fidelity: FIDELITY };
 }

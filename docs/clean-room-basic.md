@@ -564,6 +564,14 @@ These are hard rules for everyone who works on this ROM.
 
 * **GET, package 22.** Dragon 64 BASIC speeds up GET without G. The 400 calls on 11 × 11 and 41 × 41 rectangles now take 305 and 630 fields, down from 638 and 4,220. The original measurements are 294 and 620. PUT holds at 592 and 595. The left edge rounds down to a byte boundary. Counting the remaining bits through the right edge and rounding up gives the whole byte count. Exact GET and all PUT actions still use BITCPY. The byte loop and dispatch use the 14 contiguous bytes from the preceding step. Occupancy is 16,347 bytes and the byte at `$8168` remains available.
 
+* **Graphics bit copy, package 25.** BITCPY selects a pair of truth-table bits with the source bit, then selects one
+  of the pair with the old destination bit. It advances both masks independently. For the array capacity check,
+  the low byte of the bit count minus one gives 0–255, including a 256-bit row. The array pointer stays stacked
+  through the error branch. On success the pull discards the product in U before the row loop loads the buffer.
+  The faster paths save 17 bytes. GET measures 304 and 629 fields against 294 and 620. PUT measures 573 and 548
+  against 559 and 543. The latter now has ceilings of 586 and 570. On a capacity error, scratch byte `$BB` no
+  longer holds the rounded byte count. No new RAM is reserved.
+
 ## 3. Memory map
 
 At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` (COLDMID) and U = `$0600` (the initial graphics page). Before that table was introduced the values were `$0000` and `$00AB`. Machine code can observe both, including saved copies on the stack.
@@ -588,7 +596,9 @@ At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` 
 | `$9FF8-$9FFF` | In the current build, PRTEND and PRTOFF reset output to the screen. |
 | `$A000-$A00D` | the published indirect calls, a word each [DOC pp. 4-5]: every word filled with one of our routines (the table below; `basic/vectbl.inc`). `tools/build-basic.js` puts it in between two routines, before one that nothing runs on into (the instruction before it an `RTS`, `RTI`, `BRA`, `LBRA`, `JMP` or `PULS` of PC) that starts at `$A000` (`SGN` in the current build), so it costs no byte; the build fails if no routine starts there (code that grows below `$A000` then goes in a module after it, as `EDIT` does). A mutant's build (tests only) puts it before the last such routine below `$A000` that its short branches still reach over and the code still fits after, the bytes between left `$FF`, or goes without it |
 | `GFXROOM` | Bytes left `$FF` immediately after the graphics routines, so that they can change size without moving the published jumps' operands. In the current build, the reservation is 8 bytes at `$A440-$A447`. |
-| `$A74F-$A760` | In the current build, the byte loop for GET without G advances the array pointer here. |
+| `$A745-$A756` | GET without G copies whole bytes. |
+| `$A757-$A789` | BITCPY applies the GET or PUT truth table. |
+| `$A78A-$A79A` | 17 free bytes before GETITM. |
 | `$B3B4` | In the current build, one free byte after LLIST keeps the following floating-point routines aligned. |
 | `$B468` | In the current build, one free byte lies immediately before the game FIRQ return. |
 | `$B469` | The production build checks that the game FIRQ return, `GAMEFIR`, stays here. |
@@ -1586,7 +1596,7 @@ Long straight lines, box outlines, DRAW moves and large circles take about 1.7�
 ### GET and PUT internals
 
 Making GET without G faster changed the following internal details of GET and PUT (accepted 2026-12-13).
-PUT takes the same time and draws the same screen as before.
+That change left PUT timing and its screen unchanged. Package 25 subsequently shortened both copy paths.
 
 * An interrupt that arrives during the bit-mask step of PUT, or of GET with G, is acknowledged up to 4 cycles earlier
   or later than before. The statement's total time and its screen and array writes do not change.

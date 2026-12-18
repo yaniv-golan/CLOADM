@@ -10,6 +10,8 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- Dragon 64 BASIC saves 17 bytes in GET and PUT. PUT now takes 573 and 548 fields for the two measured loops, down from 592 and 595. GET takes 304 and 629, down from 305 and 630. An undersized array can leave a different temporary value at `$BB`.
+
 - Dragon 64 BASIC speeds up GET without G. The 400 calls on 11 × 11 and 41 × 41 rectangles now take 305 and 630 fields, down from 638 and 4,220. The original measurements are 294 and 620. PUT holds at 592 and 595. An interrupt during the bit-mask step of PUT or GET with G is acknowledged up to 4 cycles earlier or later. That step keeps its working byte at `$11` instead of on the stack. PUT with no action word, or GET without G, leaves 140 instead of 28 at address 184. GET without G can also leave different values at `$0B`, `$10`, `$11` and `$B7`. GET and PUT write these working bytes before reading them again, but a program can see them with `PEEK`.
 
 - Dragon 64 BASIC frees 15 bytes by sharing returns and error exits and moving POKE. Fourteen are together before the cassette code. The FIRQ and NMI handlers share their return, freeing one byte at `$8168`.

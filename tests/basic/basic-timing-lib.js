@@ -18,6 +18,8 @@ const within = (got, real, upper = ceiling(real)) => got >= real && got <= upper
 const PAGE_CEILINGS = new Map([
   ['time-gfx-get GET 11 x 11', 308],
   ['time-gfx-get GET 41 x 41', 651],
+  ['time-gfx-put PUT 11 x 11 PSET', 586],
+  ['time-gfx-put PUT 11 x 11 PRESET', 570],
   ['time-gfx-pcls PCLS 1', 162],
   ['time-gfx-pcopy PCOPY 1 TO 2', 526],
   ['time-gfx-pcopy PCOPY 1 TO 3', 526],
@@ -129,7 +131,6 @@ const OPEN = new Map([
   ['time-gfx-draw-move DRAW D$+D$', 311],
   ['time-gfx-draw-move DRAW D$+D$+D$', 467],
   ['time-gfx-pcls PCLS', 211],
-  ['time-gfx-put PUT 11 x 11 PRESET', 595],
 ]);
 // every loop of each case within the range on ours, or listed in OPEN with exactly its reading
 function cases(names) {
