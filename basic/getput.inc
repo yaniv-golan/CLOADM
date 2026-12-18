@@ -40,6 +40,17 @@ PUTST   CLRB
         CMPA    #'G'
         BEQ     GQ3
 GPSN    JMP     <ZSNERR
+* GPRANGE: map both endpoints into mode pixels before sorting (C set: divide by two).
+GPRANGE BCC     SORT
+        LSRA
+        LSRB
+* SORT: A = the smaller of A and B, B the larger
+SORT    PSHS    B
+        CMPA    ,S+
+        BLS     SO1
+        EXG     A,B
+SO1     RTS
+
 GQ1     LDX     #GPACT
 GQ2     TST     ,X
         BEQ     GPSN
@@ -55,7 +66,7 @@ GQ4     STB     <GPLUT
         LSRA                    ; C: x is halved
         LDA     <GXY+1
         LDB     3,S
-        JSR     GPRANGE
+        BSR     GPRANGE
         STA     <GXY+1
         LDA     <GPLUT
         ANDA    <GPDIR
@@ -83,7 +94,7 @@ GQ6     CLRA
         LSRA                    ; C: y is halved
         LDA     <GXY+3
         LDB     5,S
-        JSR     GPRANGE
+        BSR     GPRANGE
         STA     <GXY+3
         SUBB    <GXY+3
         INCB
@@ -199,4 +210,4 @@ BC7     LEAY    -1,Y
         BNE     BITCPY
         RTS
 
-        RMB     17              ; keep GETITM and all later code fixed
+        RMB     6               ; keep GETITM and all later code fixed

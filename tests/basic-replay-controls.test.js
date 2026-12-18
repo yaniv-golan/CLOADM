@@ -56,15 +56,28 @@ const { baseDir, baseSources, sourcesDigest } = require('./basic/replay-relocati
 {
   const { refreshedRows, REFRESH } = require('../tools/basic-replay-shards.js');
   const m = JSON.parse(fs.readFileSync(path.join(__dirname, 'basic', 'replay-reference.json'), 'utf8'));
-  const { rows, fidelity } = refreshedRows();
+  const { groups } = require('./basic/replay-graphics.js');
+  const { rows, fidelity } = refreshedRows(REFRESH.slice(0, 20));
   assert.deepEqual(rows.map(([name]) => name), ['time-gfx-c-arc', 'time-gfx-draw-scale', 'time-gfx-draw-x', 'time-gfx-paint', 'gfx-draw', 'dos-nodisk-load',
     'play-dotted-default', 'play-invalid-domain', 'play-octave-operators', 'play-substring-terminator', 'play-tempo-halves',
     'time-gfx-pcls', 'time-gfx-pcopy', 'gfx-color', 'gfx-defaults', 'gfx-pcopy',
-    'gfx-getput', 'put-pattern-no-g', 'time-gfx-get', 'time-gfx-put',
-    'put-pattern-not', 'put-pattern-preset']);
-  assert.deepEqual(REFRESH.map(([name]) => name), rows.map(([name]) => name));
+    'gfx-getput', 'put-pattern-no-g', 'time-gfx-get', 'time-gfx-put']);
+  assert.equal(groups.length, 5);
+  const extra = [
+    'draw-compass-moves', 'draw-variable-distances', 'gfx-circle', 'gfx-clip',
+    'gfx-errors', 'gfx-line', 'gfx-paint', 'gfx-text-return',
+    'paint-iso-39', 'paint-iso-40', 'paint-iso-comb', 'paint-iso-one',
+    'paint-time-box', 'paint-time-circle', 'paint-time-comb', 'paint-time-lowstack',
+    'paint-time-one', 'pmode1-screen1-marks', 'pmode4-screen0-marks', 'pmode4-screen1-marks',
+    'put-pattern-not', 'put-pattern-preset', 'time-gfx-c-ratio', 'time-gfx-c',
+    'time-gfx-draw-angle', 'time-gfx-draw-move', 'time-line-bf', 'time-line-box',
+    'time-line-d45', 'time-line-h', 'time-line-preset', 'time-line-slope',
+    'time-line-v',
+  ];
+  assert.deepEqual(groups.flat().sort(), [...extra].sort());
+  assert.deepEqual(REFRESH.map(([name]) => name), rows.map(([name]) => name).concat(extra));
   for (const [name, d] of rows) assert.equal(m.cases.find((r) => r[0] === name)[2], d, `${name}: the manifest's digest is not --refresh-records'`);
-  assert.equal(fidelity, 'tools/basic-replay-shards.js --refresh-records applies the five reviewed graphics timing edits, the bb21 quoted RUN error (package 11 item 1), five bb16 PLAY rows (package 13 item 1), five PCLS/PCOPY rows (package 21), four GET rows (package 22), then 6 graphics timing rows (package 25) to the pinned records.');
+  assert.equal(fidelity, 'tools/basic-replay-shards.js --refresh-records applies the five reviewed graphics timing edits, the bb21 quoted RUN error (package 11 item 1), five bb16 PLAY rows (package 13 item 1), five PCLS/PCOPY rows (package 21), four GET rows (package 22), then 42 graphics timing rows (package 25) to the pinned records.');
   assert.equal(m.fidelity, fidelity);
 }
 console.log('all replay controls passed');

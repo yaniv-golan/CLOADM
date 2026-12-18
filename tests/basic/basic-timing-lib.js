@@ -12,7 +12,9 @@ const tally = () => ({ n, fail });
 
 // at most 8% more, or one field for the shortest counts (MOTOR's 25): the slowest loop is RND(.5), 7.4% (section 2)
 const TOL = 0.08;
-const ceiling = (real) => Math.max(real * (1 + TOL), real + 1);
+const ceiling = (real, tol = TOL) => Math.max(real * (1 + tol), real + 1);
+// All 37 bb19/bb20 readings for the line rasterizer, with a separate cap below for each PUT measurement.
+const tolerance = name => /^time-(line-|gfx-(c$|c-|draw-))/.test(name) ? 0.05 : TOL;
 const within = (got, real, upper = ceiling(real)) => got >= real && got <= upper;
 // The page loops with tighter measured ceilings. The lower bound is always bb20's original reading.
 const PAGE_CEILINGS = new Map([
@@ -96,7 +98,7 @@ const LABELS = {
 function judge(rom, name) {
   const want = counts(name, real.get(name).transcript), r = runCase(rom, caseText(name));
   const got = r.status === 'ok' ? counts(name, r.transcript) : [];
-  const upper = LABELS[name].map((label, i) => PAGE_CEILINGS.get(`${name} ${label}`) ?? ceiling(want[i]));
+  const upper = LABELS[name].map((label, i) => PAGE_CEILINGS.get(`${name} ${label}`) ?? ceiling(want[i], tolerance(name)));
   const bad = LABELS[name].filter((_, i) => !(got[i] != null && within(got[i], want[i], upper[i])));
   return { want, got, upper, bad };
 }
@@ -109,27 +111,6 @@ const OPEN = new Map([
   ['time-math2 EXP(0)', 59],
   ['time-math2 EXP(-50)', 191],
   // The graphics and sound records (bb17, bb19, bb20), with the measured count for each open loop.
-  ['time-line-box B 64 x 64', 901],
-  ['time-line-box B 190 x 180', 2286],
-  ['time-line-h 8 px across', 163],
-  ['time-line-h 64 px across', 327],
-  ['time-line-h 190 px across', 708],
-  ['time-line-preset 190 px PSET', 708],
-  ['time-line-preset 190 px PRESET', 708],
-  ['time-line-slope 190 x 47 slope', 745],
-  ['time-line-slope 47 x 180 slope', 715],
-  ['time-line-v 8 px down', 185],
-  ['time-line-v 64 px down', 330],
-  ['time-line-v 180 px down', 685],
-  ['time-gfx-c-ratio CIRCLE r 80 h .5', 1086],
-  ['time-gfx-c-ratio CIRCLE r 80 h 2', 1466],
-  ['time-gfx-c CIRCLE r 20', 690],
-  ['time-gfx-c CIRCLE r 160', 1810],
-  ['time-gfx-draw-angle DRAW "A0U8"', 24],
-  ['time-gfx-draw-angle DRAW "A2U8"', 26],
-  ['time-gfx-draw-move DRAW D$', 158],
-  ['time-gfx-draw-move DRAW D$+D$', 311],
-  ['time-gfx-draw-move DRAW D$+D$+D$', 467],
   ['time-gfx-pcls PCLS', 211],
 ]);
 // every loop of each case within the range on ours, or listed in OPEN with exactly its reading
@@ -141,7 +122,7 @@ function cases(names) {
       const key = `${name} ${label}`, open = OPEN.get(key);
       if (open === undefined) {
         const range = PAGE_CEILINGS.has(key) ? `${want[i]}..${upper[i]} fields`
-          : `the original's ${want[i]} fields or up to ${Math.round(TOL * 100)}% more`;
+          : `the original's ${want[i]} fields or up to ${Math.round(tolerance(name) * 100)}% more`;
         check(`${key}: ${range}`, !bad.includes(label), `${got[i]}`);
       } else if (open === null) {
         check(`${key}: still open, ours stops with an error before it (the original's ${want[i]})`, got[i] == null, `${got[i]}`);
@@ -163,7 +144,7 @@ const mutant = (file, from, to) => buildBasic({ edit: (f, t) => { if (f !== file
 function mutants(list) {
   for (const [what, name, file, from, to] of list) {
     const r = judge(mutant(file, from, to), name), got = r.got, bad = r.bad.filter((l) => !OPEN.has(`${name} ${l}`));
-    check(`mutant "${what}": a ${name} loop outside the original's count .. +${Math.round(TOL * 100)}%`, bad.length > 0, `${bad.slice(0, 4).join(', ')} ${JSON.stringify(got)}`);
+    check(`mutant "${what}": a ${name} loop outside the original's count .. +${Math.round(tolerance(name) * 100)}%`, bad.length > 0, `${bad.slice(0, 4).join(', ')} ${JSON.stringify(got)}`);
   }
 }
 

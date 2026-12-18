@@ -13,13 +13,12 @@ CONE    EQU     $BFF2           ; the VSWI3 vector word is $0100, also 1 in 8.8
 * default, of a turn), each taken down to its 1/64 turn and that mod 64 [BB bb2 gfx-circle arcs, gfx-errors: .01
 * draws the whole circle, h 5 and s 1.5 are no error]; an end at or before the start goes on past 0, and the same
 * start and end draw the whole circle. Corners off the picture are clipped as LINETO clips. The last point is left
-* as it was [OWN; BB]. Work: TMPPTR h x 256, TMPPT2 r, TMPCNT the chords left and the corner.
+* as it was [OWN; BB]. Work: TMPPTR h x 256, TMPPT2 r, TMPCNT the corner and the chords left.
 CIRCLE  JSR     GXYRP
         JSR     COMBYT          ; r
         PSHS    B
         JSR     FGOPT
-CI1     JSR     COLVAL
-        STB     <GCOLB
+CI1     JSR     LINECOL
         LDB     #8              ; h x 256
         LDU     #$100
         BSR     OPTFIX
@@ -36,18 +35,16 @@ CI1     JSR     COLVAL
         BNE     CIARC
         LDB     #64
 CI2     PULS    A
-        STB     <TMPCNT
-        STA     <TMPCNT+1
+        STD     <TMPCNT
 * in the mode's own pixels
         LDX     <GMENT
         LDA     2,X
-        ANDA    #3
-        LSRA                    ; C: x halved; A: 1 if y is halved too
+        LSRA                    ; C: x halved
         BCC     CI4
         LSR     ,S              ; r
         LSR     <GXY+1           ; the centre's x
-        TSTA
-        BNE     CI3
+        LSRA                    ; C: y halved
+        BCS     CI3
         ASL     <TMPPTR+1       ; h x 2
         ROL     <TMPPTR
         BRA     CI4
@@ -57,14 +54,12 @@ CI4     PULS    B
         LDX     <LASTX
         LDY     <LASTY
         PSHS    X,Y
-        LDA     <TMPCNT+1
         BSR     CPOINT
         JSR     BF0
-CI5     INC     <TMPCNT+1
-        LDA     <TMPCNT+1
+CI5     INC     <TMPCNT
         BSR     CPOINT
         JSR     LINETO
-        DEC     <TMPCNT
+        DEC     <TMPCNT+1
         BNE     CI5
         PULS    X,Y
         JMP     BF0
@@ -74,7 +69,7 @@ CI5     INC     <TMPCNT+1
 CIARC   LDA     1,S             ; radius under the start angle
         SUBA    #32
         BLS     CI2
-CIWAIT  LDX     #4
+CIWAIT  LDX     #10
         JSR     DELAYX
         DECA
         BNE     CIWAIT
@@ -107,20 +102,19 @@ MULW    PSHS    B
         LDA     ,X
         LDB     1,S
         MUL
-        ADDB    ,S+
+        ADDB    ,S++
         ADCA    #0
-        LEAS    1,S
         RTS
 
-* CPOINT: corner A (in 1/64 turns, taken mod 64) -> X, Y, in 256 x 192 coordinates (the mode's pixel doubled
+* CPOINT: corner TMPCNT (in 1/64 turns, taken mod 64) -> X, Y, in 256 x 192 coordinates (the mode's pixel doubled
 * where the mode halves the axis, as LINETO takes them)
-CPOINT  PSHS    A
+CPOINT  LDA     <TMPCNT
         ADDA    #16             ; the cosine: a quarter turn on
         LDU     #CONE
         BSR     SINOFF
         ADDD    <GXY
         PSHS    D
-        LDA     2,S
+        LDA     <TMPCNT
         LDU     #TMPPTR
         BSR     SINOFF
         ADDD    <GXY+2
@@ -128,28 +122,30 @@ CPOINT  PSHS    A
         PULS    X
         LDU     <GMENT
         LDB     2,U
-        STB     ,S
-        LSR     ,S
-        BCC     CP1
+        LSRB                    ; every mode with halved y also halves x
+        BCC     CP2
+        LSRB
         TFR     X,D
-        LEAX    D,X
-CP1     LSR     ,S+
+        LEAX    D,X             ; leaves carry alone
         BCC     CP2
         TFR     Y,D
         LEAY    D,Y
 CP2     RTS
 
 * SINOFF: D = r x sin(A/64 turn) rounded towards 0, times the 8.8 word at U rounded towards 0, signed
-SINOFF  PSHS    A
+* Two shifts put the half-turn sign in bit 7 and reflection in bit 6.
+SINOFF  TFR     A,B
+        ASLB
+        ASLB
+        PSHS    B
         ANDA    #15
-        LDB     ,S
-        BITB    #16
+        BITB    #64
         BEQ     SN1
-        NEGA                    ; the second and fourth quarters run backwards
+        NEGA
         ADDA    #16
 SN1     LDB     <TMPPT2
         CMPA    #16
-        BEQ     SN2             ; a quarter turn: r exactly
+        BEQ     SN2
         LDX     #SINTAB
         ASLA
         LEAX    A,X
@@ -157,11 +153,7 @@ SN1     LDB     <TMPPT2
         TFR     A,B
 SN2     LEAX    ,U
         BSR     MULW
-        PSHS    D
-        LDA     2,S
-        BITA    #32             ; the third and fourth quarters are negative
-        PULS    D
-        BEQ     SN3
-        JSR     NEGD
-SN3     LEAS    1,S
-        RTS
+        TST     ,S+
+        BPL     SNS
+        JMP     NEGD
+SNS     RTS

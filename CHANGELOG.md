@@ -10,13 +10,15 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- Dragon 64 BASIC now maps a straight PMODE 4 line once and follows the pixel mask in either direction. The long box drops from 2,286 to 1,054 fields against 1,034 on the original. All 37 measured LINE, box, DRAW and CIRCLE loops meet a 5% ceiling and the original floor. Six of the 17 bytes saved in GET and PUT remain free together at `$A795–$A79A`. CIRCLE and filled boxes can leave different values in graphics scratch space at `$0C–$0D` and `$10–$11`.
+
 - Dragon 64 BASIC saves 17 bytes in GET and PUT. PUT now takes 573 and 548 fields for the two measured loops, down from 592 and 595. GET takes 304 and 629, down from 305 and 630. An undersized array can leave a different temporary value at `$BB`.
 
 - Dragon 64 BASIC speeds up GET without G. The 400 calls on 11 × 11 and 41 × 41 rectangles now take 305 and 630 fields, down from 638 and 4,220. The original measurements are 294 and 620. PUT holds at 592 and 595. An interrupt during the bit-mask step of PUT or GET with G is acknowledged up to 4 cycles earlier or later. That step keeps its working byte at `$11` instead of on the stack. PUT with no action word, or GET without G, leaves 140 instead of 28 at address 184. GET without G can also leave different values at `$0B`, `$10`, `$11` and `$B7`. GET and PUT write these working bytes before reading them again, but a program can see them with `PEEK`.
 
 - Dragon 64 BASIC frees 15 bytes by sharing returns and error exits and moving POKE. Fourteen are together before the cassette code. The FIRQ and NMI handlers share their return, freeing one byte at `$8168`.
 
-- Known slowdown in Dragon 64 BASIC graphics. Long straight lines, box outlines, DRAW moves and large circles take about 1.7–2.2 times as long as on the original Dragon 64. Clearing to the background colour with PCLS takes about 1.33 times as long when the packed fill byte is zero. PAINT takes about 1.04 times as long.
+- Dragon 64 BASIC graphics timing. Clearing to the background colour with PCLS takes about 1.33 times as long when the packed fill byte is zero. PAINT takes about 1.04 times as long.
 
 - Dragon 64 BASIC now clears nonzero graphics fill bytes faster. In PMODE 4, 30 calls to `PCLS 1` take the original 162 fields. Zero fills keep the forward copy used by the PAINT timing cases. The two 400-copy PCOPY loops fall from 798 fields to the original 526.
 

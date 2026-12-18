@@ -572,6 +572,22 @@ These are hard rules for everyone who works on this ROM.
   against 559 and 543. The latter now has ceilings of 586 and 570. On a capacity error, scratch byte `$BB` no
   longer holds the rounded byte count. No new RAM is reserved.
 
+* **Shared raster setup, package 25.** LINE and BF now clip and normalize both axes together. Each four-byte
+  stack record holds the current coordinate, unsigned distance in native pixels, signed step and smaller endpoint.
+  PMODE 4 horizontal and vertical segments call GPIXAD once. The mask wraps across bytes in either direction,
+  or X advances one 32-byte row. Other lines use the same tie rule and plot in the caller's direction. BF uses the
+  native minima, inclusive counts and PAINT's existing step. The last plot and major-axis sum matter to the next
+  statement hook. CIRCLE reads its angle from TMPCNT, retains the sign of the half-turn across the two multiplies,
+  and shares the colour store with LINE and DRAW. This changes temporary values visible to PEEK at `$10–$11`.
+  BF no longer saves its left edge in TMPPTR (`$0C–$0D`). There is no change to the program or array boundaries.
+
+  All 37 bb19 and bb20 line-family readings have a 5% ceiling and the original floor. The largest relative difference
+  is 716 versus 684 fields on the shallow slope. Filled boxes now take 5,305 and 41,737 fields, up from 5,300 and
+  41,729. The three-expansion DRAW loop takes 51 instead of 50. PAINT itself is unchanged. In its isolated comb
+  case the 30 TIMER differences total 105 instead of 101 because LINE preparation shifts the starting phase.
+  The exact replay checks include the displayed timing digits. A separate test reverses only those digits on a copy
+  of the machine and recovers all nine preceding pixel hashes.
+
 ## 3. Memory map
 
 At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` (COLDMID) and U = `$0600` (the initial graphics page). Before that table was introduced the values were `$0000` and `$00AB`. Machine code can observe both, including saved copies on the stack.
@@ -595,10 +611,13 @@ At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` 
 | `$9D3D` | The production build checks that the game field IRQ entry, `GAMEIRQ`, stays here. The interrupt targets below give its observable behavior. |
 | `$9FF8-$9FFF` | In the current build, PRTEND and PRTOFF reset output to the screen. |
 | `$A000-$A00D` | the published indirect calls, a word each [DOC pp. 4-5]: every word filled with one of our routines (the table below; `basic/vectbl.inc`). `tools/build-basic.js` puts it in between two routines, before one that nothing runs on into (the instruction before it an `RTS`, `RTI`, `BRA`, `LBRA`, `JMP` or `PULS` of PC) that starts at `$A000` (`SGN` in the current build), so it costs no byte; the build fails if no routine starts there (code that grows below `$A000` then goes in a module after it, as `EDIT` does). A mutant's build (tests only) puts it before the last such routine below `$A000` that its short branches still reach over and the code still fits after, the bytes between left `$FF`, or goes without it |
+| `$A09D-$A224` | LINE, including the straight-line loop at `$A1E7-$A224`. |
+| `$A225-$A327` | CIRCLE. PAINT begins at its previous address `$A328`. |
 | `GFXROOM` | Bytes left `$FF` immediately after the graphics routines, so that they can change size without moving the published jumps' operands. In the current build, the reservation is 8 bytes at `$A440-$A447`. |
-| `$A745-$A756` | GET without G copies whole bytes. |
-| `$A757-$A789` | BITCPY applies the GET or PUT truth table. |
-| `$A78A-$A79A` | 17 free bytes before GETITM. |
+| `$A67D-$A689` | GPRANGE now serves GET and PUT with short calls. |
+| `$A750-$A761` | GET without G copies whole bytes. |
+| `$A762-$A794` | BITCPY applies the GET or PUT truth table. |
+| `$A795-$A79A` | 6 free bytes before GETITM. |
 | `$B3B4` | In the current build, one free byte after LLIST keeps the following floating-point routines aligned. |
 | `$B468` | In the current build, one free byte lies immediately before the game FIRQ return. |
 | `$B469` | The production build checks that the game FIRQ return, `GAMEFIR`, stays here. |
@@ -1591,7 +1610,7 @@ reproduce. Each is recorded with its black-box case.
 
 ### Graphics speed
 
-Long straight lines, box outlines, DRAW moves and large circles take about 1.7–2.2 times as long as on the original Dragon 64. Clearing to the background colour with PCLS takes about 1.33 times as long when the packed fill byte is zero. PAINT takes about 1.04 times as long.
+All 37 bb19 and bb20 readings for LINE, boxes, DRAW and CIRCLE are now between the original and 5% above it. Clearing to the background colour with PCLS takes about 1.33 times as long when the packed fill byte is zero. PAINT takes about 1.04 times as long.
 
 ### GET and PUT internals
 

@@ -192,15 +192,15 @@ const prior = [
   ...Object.keys(reviewedFields).map(name => [name]),
 ];
 const REFRESH = [...prior, ...Object.keys(graphics).filter(n => !prior.some(([name]) => name === n)).map(n => [n])];
-const FIDELITY = 'tools/basic-replay-shards.js --refresh-records applies the five reviewed graphics timing edits, the bb21 quoted RUN error (package 11 item 1), five bb16 PLAY rows (package 13 item 1), five PCLS/PCOPY rows (package 21), four GET rows (package 22), then 6 graphics timing rows (package 25) to the pinned records.';
+const FIDELITY = 'tools/basic-replay-shards.js --refresh-records applies the five reviewed graphics timing edits, the bb21 quoted RUN error (package 11 item 1), five bb16 PLAY rows (package 13 item 1), five PCLS/PCOPY rows (package 21), four GET rows (package 22), then 42 graphics timing rows (package 25) to the pinned records.';
 // The refreshed rows, pure (it writes nothing): { rows: [[name, digest]] in REFRESH's order, fidelity }. Each record is
 // the pinned reference build's run of the case, its old counts and CLS frame asserted before they are replaced.
-function refreshedRows() {
+function refreshedRows(selection = REFRESH) {
   const assert = require('node:assert/strict');
   const { checkedBase } = require('../tests/basic/replay-relocation.js');
   const { runCase } = require('../tests/basic/harness.js');
   const { digest } = require('../tests/basic/replay-gate.js');
-  const rows = REFRESH.map(([name, edits, clearFrame, frames, shift]) => {
+  const rows = selection.map(([name, edits, clearFrame, frames, shift]) => {
     const program = fs.readFileSync(path.join(TESTS, 'basic', 'cases', name + '.bas'), 'utf8');
     const record = runCase(checkedBase().rom, program);
     assert.equal(record.status, 'ok');

@@ -20,7 +20,7 @@ DRNEXT  BCS     DS9
 
 * DRCOL: colour B is the foreground and the colour drawn
 DRCOL   STB     <FGCOL
-        JSR     COLVAL
+LINECOL JSR     COLVAL
         STB     <GCOLB
 DS9     RTS
 

@@ -3,69 +3,25 @@
 * own pixels; BF and PAINT share the native pixel-mask step. The algorithms are general published ones, their
 * details aligned with the original's black-box pictures (bb2 gfx-line, gfx-circle, gfx-clip).
 
-* GPRANGE: map both endpoints into mode pixels before sorting (C set: divide by two).
-GPRANGE BCC     SORT
-        LSRA
-        LSRB
-* SORT: A = the smaller of A and B, B the larger
-SORT    PSHS    B
-        CMPA    ,S+
-        BLS     SO1
-        EXG     A,B
-SO1     RTS
-
 * ENDPT: '-' and a point (x,y) into the 4 bytes at U, and the ')'
 ENDPT   LDB     #T_MINUS
         JSR     SYNCHR
         JSR     GETXY
         JMP     <ZRPAREN
 
-* Fill in native pixels, including both endpoints. Map once per scanline;
-* PAINT's horizontal step advances the mask and crosses byte boundaries.
-BFILL   JSR     <ZCHRGET
-        PSHS    X,Y
-        LDU     <GMENT
-        LDA     2,U
-        LSRA
-        LDA     <LASTX+1
-        LDB     1,S
-        BSR     GPRANGE
-        STA     <TMPPTR
-        SUBB    <TMPPTR
-        INCB
-        PSHS    B
-        LDA     2,U
-        LSRA
-        LSRA
-        LDA     <LASTY+1
-        LDB     4,S
-        BSR     GPRANGE
-        PSHS    D               ; row, last row, width (zero denotes 256)
-        TFR     U,X
-        JSR     PNSTEP
-BFROW   LDA     <TMPPTR
-        LDB     ,S
-        JSR     GPIXM
-        LDB     2,S
-        PSHS    B
-BFPIX   PSHS    A
-        JSR     PLOTM
-        MUL                     ; 22 cycles per native pixel, bb19 BF
-        MUL
-        PULS    A
-        JSR     ,U
-        DEC     ,S
-        BNE     BFPIX
-        LEAS    1,S
-        LDA     ,S
-        INC     ,S
-        CMPA    1,S
-        BNE     BFROW
-        LEAS    3,S
-        PULS    X,Y
-BF0     STX     <LASTX
-        STY     <LASTY
+* Clip the signed coordinate at X to the inclusive byte bound B.
+LNCLIP  LDA     ,X
+        BMI     LCZERO
+        BNE     LCMAX
+        CMPB    1,X
+        BHS     LCDONE
+LCMAX   CLRA
+        STD     ,X
+LCDONE  RTS
+LCZERO  CLR     ,X
+        CLR     1,X
         RTS
+
 
 * LINE [(x1,y1)]-(x2,y2),PSET|PRESET[,B|BF] [UM]: from the last point when the start is left out; PSET draws in
 * the foreground colour, PRESET in the background. B draws the box with those corners, BF fills it. The corners
@@ -85,8 +41,7 @@ GL1     LEAS    -4,S
         LDB     <BGCOL
         CMPA    #T_PRESET
         BNE     GLSN
-GL2     JSR     COLVAL
-        STB     <GCOLB
+GL2     JSR     LINECOL
         JSR     <ZCHRGET
         PULS    X,Y             ; the end
         CMPA    #','
@@ -96,26 +51,61 @@ GL2     JSR     COLVAL
         BNE     GLSN
         JSR     <ZCHRGET
         CMPA    #'F'
-        LBEQ    BFILL
+        BEQ     BFILL
 * the box: (x1,y1) to (x2,y1), (x2,y2), (x1,y2) and back [OWN; BB the order, which no picture shows]
         LDD     <LASTY
         LDU     <LASTX
         PSHS    D,U,X,Y         ; 0,S y1, 2,S x2, 4,S y2, 6,S x1
-        LDY     ,S
+        TFR     D,Y
         BSR     LINETO          ; (x2,y1)
-        LDX     2,S
         LDY     4,S
         BSR     LINETO          ; (x2,y2)
         LDX     6,S
-        LDY     4,S
         BSR     LINETO          ; (x1,y2)
-        LDX     6,S
         LDY     ,S
         BSR     LINETO          ; (x1,y1)
         LEAS    2,S
         PULS    X,Y,U
-        BRA     BF0
+BF0     STX     <LASTX
+        STY     <LASTY
+        RTS
+
 GLSN    JMP     <ZSNERR
+
+* Each axis has four bytes at Y. Keep the current full coordinate, native
+* distance, signed full step and native minimum. BF uses the last byte.
+* X starts at the end and U at the start. Rotate each halving bit into
+* bit 7 so it survives the subtraction. After two axes bit 5 marks BF.
+LNAXIS  BSR     LNCLIP
+        EXG     X,U
+        BSR     LNCLIP
+        LDA     1,U
+        LDB     10,S
+        LSRB
+        ROR     10,S
+        LDB     1,X
+        BCC     LA1
+        LSRA
+        LSRB
+LA1     STB     ,Y
+        STA     3,Y
+        SUBA    ,Y
+        BCS     LA2
+        STB     3,Y
+        LDB     #1
+        BRA     LA3
+LA2     NEGA
+        LDB     #-1
+LA3     STD     1,Y
+        TST     10,S
+        BPL     LA4
+        ASL     ,Y
+        ASL     2,Y
+LA4     LEAY    4,Y
+        LEAX    2,X
+        LEAU    2,U
+        EXG     X,U
+        RTS
 
 * LINETO: a line from the last point to (X, Y), 16-bit signed, in the colour byte GCOLB; the last point ends at
 * (X, Y). Both ends are first clamped to the picture (x 0-255, y 0-191), so a line to a point off the picture runs
@@ -128,93 +118,126 @@ GLSN    JMP     <ZSNERR
 * further along, as if the line were always drawn towards the major axis's larger end [BB bb2 gfx-line pmode3-lines
 * and the chords of gfx-circle]), loses the minor delta at each step, and when it goes negative gets the major delta
 * back and the minor axis steps. Both ends are drawn.
-LINETO  PSHS    X,Y             ; the clamped end is restored to LASTX/LASTY after drawing
-        LDX     <GMENT
-        LDA     2,X
-        PSHS    A               ; mode bits, consumed x first, then y
-        LEAS    -8,S            ; two records: byte delta, signed byte step, pointer to coordinate's low byte
+BFILL   JSR     <ZCHRGET
+        LDB     #$80
+        FCB     $21             ; BRN consumes CLRB
+LINETO  CLRB
+        LDU     <GMENT
+        ORB     2,U
+        PSHS    B,X,Y
+        LEAS    -8,S
         LEAY    ,S
-        LEAX    9,S             ; destination x (then y)
-        LDU     #LASTX          ; starting x (then y)
+        LEAX    9,S
+        LDU     #LASTX
         LDB     #255
         BSR     LNAXIS
         LDB     #191
         BSR     LNAXIS
-        LEAU    ,S
-        LEAY    4,S
-        LDA     ,Y              ; Y major, U minor; x wins ties
-        CMPA    ,U
+        LDB     8,S
+        BITB    #$20
+        BNE     LFRECT
+        LEAU    -8,Y
+        LEAY    -4,Y
+        LDA     1,Y
+        CMPA    1,U
         BHI     LT1
         EXG     U,Y
-        LDA     ,Y
-LT1     PSHS    A               ; steps remaining
-        TST     1,Y
+        LDA     1,Y
+LT1     CMPB    #8              ; PMODE 4 is $20 rotated twice
+        BNE     LTGEN
+        TST     1,U
+        BEQ     LFSTART
+* Error and remaining pixels share one word. Zero in the count means 256.
+LTGEN   TFR     A,B
+        INCB
+        TST     2,Y
         BMI     LT1A
         DECA
 LT1A    LSRA
-        PSHS    A               ; unsigned error, below the major delta when a step remains
-LT2     LDA     <LASTX+1
-        LDB     <LASTY+1
+        PSHS    D
+LT2     LDA     2,S
+        LDB     6,S
         JSR     PLOT
-        TST     1,S
-        BEQ     LT4
         DEC     1,S
+        BEQ     LT4
         LDA     ,S
-        SUBA    ,U
+        SUBA    1,U
         BCC     LT3
-        ADDA    ,Y              ; borrow: wrap back into [0, major)
-        LDB     [2,U]
-        ADDB    1,U
-        STB     [2,U]
+        ADDA    1,Y
+        LDB     ,U
+        ADDB    2,U
+        STB     ,U
 LT3     STA     ,S
-        LDB     [2,Y]
-        ADDB    1,Y
-        STB     [2,Y]
+        LDB     ,Y
+        ADDB    2,Y
+        STB     ,Y
         BRA     LT2
 LT4     LEAS    11,S
-        PULS    X,Y
-        JMP     BF0
+* All three paths return the clamped endpoint. Keep the call and return
+* cost here for isolated one-pixel PAINT after a tiny box (bb18b).
+LTEND   PULS    X,Y
+        JSR     BF0
+        RTS
 
-* LNAXIS: clamp start U and destination X to 0..B, then fill the record at Y.
-* Advance the three pointers to their next entries. The saved destination stays
-* in full coordinates even when the raster uses only even positions.
-LNAXIS  BSR     LNCLIP
-        EXG     X,U
-        BSR     LNCLIP
-        LEAX    1,X
-        STX     2,Y
-        LDA     1,U
-        LDB     #1
-        LSR     10,S            ; mode byte, above the two records and return address
-        BCC     LA1
-        ANDA    #$FE
-        LSR     ,X
-        ASL     ,X
-        INCB
-LA1     SUBA    ,X
-        BCC     LA2
-        NEGA
-        NEGB
-LA2     STB     1,Y
-        BITB    #1              ; an even step in either direction is a halved axis
-        BNE     LA3
+* Inclusive native rectangle. Map one pixel per row and use PAINT's step.
+LFRECT  LDX     <GMENT
+        JSR     PNSTEP
+        INC     1,S
+        INC     5,S
+LFROW   LDA     3,S
+        LDB     7,S
+        JSR     GPIXM
+        LDB     1,S
+        PSHS    B
+BFPIX   PSHS    A
+        JSR     PLOTM
+        MUL                     ; 22 cycles per native pixel, bb19 BF
+        MUL
+        PULS    A
+        JSR     ,U
+        DEC     ,S
+        BNE     BFPIX
+        PULS    A
+        INC     7,S
+        DEC     5,S
+        BNE     LFROW
+        LEAS    9,S
+        BRA     LTEND
+
+* PMODE 4 straight lines. Map once and follow the caller's direction.
+* PLOTM leaves the last colour XOR in B. Keep the major coordinate add
+* for the half-carry bit seen at the next statement hook. U still points
+* at the minor record, just as on the general path. 3,S is the x delta.
+LFSTART INCA
+        PSHS    D
+        LDA     2,S
+        LDB     6,S
+        JSR     GPIXAD
+LFPIX   PSHS    A
+        JSR     PLOTM
+        PULS    A
+        DEC     ,S
+        BEQ     LT4
+        LDB     ,Y
+        ADDB    2,Y
+        STB     ,Y
+        TST     3,S
+        BEQ     LFV
+        TST     2,Y
+        BMI     LFLEFT
         LSRA
-LA3     STA     ,Y
-        LEAY    4,Y
+        BCC     LFPIX
         LEAX    1,X
-        LEAU    2,U
-        EXG     X,U
-        RTS
-
-* Clip the signed coordinate at X to the inclusive byte bound B.
-LNCLIP  LDA     ,X
-        BMI     LCZERO
-        BNE     LCMAX
-        CMPB    1,X
-        BHS     LCDONE
-LCMAX   STB     1,X
-        CLR     ,X
-LCDONE  RTS
-LCZERO  CLR     ,X
-        CLR     1,X
-        RTS
+        RORA
+        BRA     LFPIX
+LFLEFT  ASLA
+        BCC     LFPIX
+        LEAX    -1,X
+        ROLA
+        BRA     LFPIX
+LFV     LDB     #32
+        TST     2,Y
+        BPL     LFADV
+        NEGB
+LFADV   LEAX    B,X
+        BRA     LFPIX

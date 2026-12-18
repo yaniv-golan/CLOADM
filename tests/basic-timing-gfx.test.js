@@ -3,9 +3,8 @@
 // The other graphics statements against the original's speed (docs/clean-room-basic.md section 2): bb17's SCREEN
 // 1,1 with the picture already shown (Spiralizer's main loop runs one a pass), and bb20's CIRCLE (radius, ratio and
 // arc), DRAW (angle, moves, scale, X), GET, PUT, PAINT, PCLS, PCOPY and SCREEN.
-// Every loop the original's count of fields or up to 8% more, never fewer, or listed open in
-// tests/basic/basic-timing-lib.js (OPEN) with today's reading, faster or slower: the exact list of what is still to
-// be matched. A mutant of the statement's speed must put a loop outside the range.
+// CIRCLE and DRAW have 5% ceilings. Page operations use individual bounds.
+// The zero-fill PCLS exception is still pinned in basic-timing-lib.js.
 const { check, tally, cases, mutants, built, mutant } = require('./basic/basic-timing-lib.js');
 const { runCase } = require('./basic/harness.js');
 
