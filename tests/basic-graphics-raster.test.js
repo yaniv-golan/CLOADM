@@ -2,17 +2,21 @@
 // an extra visit to a pixel or the value of B at the last plot.
 const assert = require('node:assert/strict');
 const { Emu } = require('./basic/harness.js');
+const { MODES } = require('./basic/gfxmodel.js');
 const { buildBasic } = require('../tools/build-basic.js');
 const image = buildBasic();
 const at = Object.fromEntries(image.symbols);
 const stack = 0x7000, start = 0x600;
+const clip = (a, limit) => Math.max(0, Math.min(limit, a));
 function machine(rom) {
   const m = Emu.createMachine('dragon64');
   m.setRoms({ basic: rom, basic64: null });
   m.reset(true);
   const c = m.cpu, r = m.ram;
   const word = (p, n) => { r[p] = n >> 8; r[p + 1] = n; };
-  function call(pc, trace) {
+  // BFILL consumes the F. Install the RAM character fetcher as cold start does.
+  r.set(rom.subarray(at.CGIMAGE - 0x8000, at.CGIMEND - 0x8000), at.ZCHRGET);
+  function call(pc, trace, minima) {
     word(stack, 0x400);
     c.s = stack;
     c.dp = 0;
@@ -20,6 +24,7 @@ function machine(rom) {
     c.jump(pc);
     for (let i = 0; i < 60000; i++) {
       if (c.pc === 0x400) { assert.equal(c.s, stack + 2); return; }
+      if (minima && c.pc === at.LFRECT) minima.push(r[c.s + 3], r[c.s + 7]);
       if (trace && c.pc === at.PLOTM) trace.push([c.x, c.a]);
       c.step();
     }
@@ -31,7 +36,6 @@ function machine(rom) {
 // Use integer interpolation in the direction of increasing major coordinate.
 // Reverse the list, including tied pixels, when drawing in the other direction.
 function line({ c, r, word, call }, mode, x0, y0, x1, y1) {
-  const clip = (a, limit) => Math.max(0, Math.min(limit, a));
   word(at.GMENT, at.GMTAB + 4 * mode);
   word(at.GBEG, start);
   word(at.LASTX, x0);
@@ -70,6 +74,54 @@ function line({ c, r, word, call }, mode, x0, y0, x1, y1) {
   assert.deepEqual(r.slice(start, start + 6144), bytes, 'screen');
 }
 
+// Enter through BFILL so both signed corners go through the real axis setup.
+// Clamp each end separately. Even a box wholly past one edge draws on that edge.
+function box({ c, r, word, call }, mode, x0, y0, x1, y1) {
+  const label = `BF PMODE ${mode} (${x0},${y0})-(${x1},${y1})`;
+  const { xh, yh, bpp, bpr } = MODES[mode];
+  const colour = bpp === 1 ? 0xff : 0xaa;
+  word(at.GMENT, at.GMTAB + 4 * mode);
+  word(at.GBEG, start);
+  word(at.LASTX, x0);
+  word(at.LASTY, y0);
+  c.x = x1 & 65535;
+  c.y = y1 & 65535;
+  word(at.TXTPTR, 0x500);
+  r.set([70, 0], 0x500); // F, end of line
+  r[at.GCOLB] = colour;
+  r.fill(0x35, start, start + 6144);
+  const trace = [], minima = [];
+  call(at.BFILL, trace, minima);
+
+  const endX = clip(x1, 255), endY = clip(y1, 191);
+  const [left, right] = [clip(x0, 255) >> xh, endX >> xh].sort((a, b) => a - b);
+  const [top, bottom] = [clip(y0, 191) >> yh, endY >> yh].sort((a, b) => a - b);
+  assert.deepEqual(minima, [left, top], label + ' native minima');
+  const bytes = new Uint8Array(6144).fill(0x35), expected = [];
+  let xor;
+  for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) {
+    const bit = x * bpp, i = y * bpr + (bit >> 3);
+    const mask = (bpp === 1 ? 0x80 : 0xc0) >> (bit & 7);
+    expected.push([start + i, mask]);
+    xor = bytes[i] ^ colour;
+    bytes[i] = (bytes[i] & ~mask) | (colour & mask);
+  }
+  assert.equal(trace.length, expected.length, label + ' plot count');
+  for (let i = 0; i < expected.length; i++) assert.deepEqual(trace[i], expected[i], label + ' plot ' + i);
+  assert.deepEqual(r.slice(start, start + 6144), bytes, label + ' screen');
+  assert.deepEqual([c.x, c.y], [endX, endY], label + ' endpoint');
+  assert.deepEqual([...r.slice(at.LASTX, at.LASTY + 2)], [0, endX, 0, endY], label + ' last point');
+  assert.equal(c.u, bpp === 1 ? at.PNMONO : at.PRIGHT, label + ' pixel step');
+
+  // The exhausted pixel count is pulled into A. The last step leaves the next
+  // address low byte in B on a wrap, the LSRA opcode in mono, else the low
+  // byte of the second MUL on PLOTM's new byte and colour XOR.
+  const [addr, mask] = expected.at(-1);
+  const product = bytes[addr - start] * xor;
+  const b = mask & 1 ? (addr + 1) & 255 : bpp === 1 ? 0x44 : ((product >> 8) * (product & 255)) & 255;
+  assert.deepEqual([c.a, c.b], [0, b], label + ' return A,B');
+}
+
 // Independent bit oracle, including a partly used byte at each end.
 function copy({ c, r, call }, op, s, d, n) {
   c.x = 0x2100; c.u = 0x2200; c.y = n;
@@ -100,6 +152,14 @@ const edges = [[0, 0, 255, 0], [255, 191, 0, 191], [7, 0, 7, 191], [8, 191, 8, 0
   [9, 9, 9, 9], [7, 1, 8, 1], [255, 191, 256, 192], [-32, -1, 300, 250]];
 for (let i = 0; i < 16; i++) edges.push([i, 5, 37, 5], [38, 12, i, 12], [7, 19, 39, i], [i, 29, 0, 1]);
 for (let mode = 0; mode < 5; mode++) for (const args of edges) line(cpu, mode, ...args);
+const boxes = [
+  [5, 2, 21, 5], [21, 2, 5, 5], [5, 5, 21, 2], [21, 5, 5, 2], // all four orders
+  [-9, -3, 17, 7], [17, 7, -9, -3], [300, 210, 241, 185], // partly clipped
+  [-30, 29, -2, 13], [260, 200, 301, 230], // wholly outside, clamped to a column or a point
+  [31, 9, 7, 9], [15, 191, 15, 0], [9, 9, 9, 9], [14, 6, 15, 7],
+  [0, 0, 255, 0], [255, 191, 0, 191], [-1, 50, 256, 52], // 256 pixels per row in PMODE 4
+];
+for (let mode = 0; mode < 5; mode++) for (const args of boxes) box(cpu, mode, ...args);
 for (let op = 0; op < 16; op++) for (let s = 0; s < 8; s++) for (let d = 0; d < 8; d++)
   copy(cpu, op, s, d, s === d ? 256 : 13);
 
@@ -133,6 +193,11 @@ function change(file, from, to) {
 }
 assert.throws(() => line(change('line.inc', 'LFLEFT  ASLA', 'LFLEFT  LSRA'), 4, 23, 1, 0, 1), /pixel trace/);
 assert.throws(() => line(change('line.inc', 'LFV     LDB     #32', 'LFV     LDB     #31'), 4, 8, 2, 8, 9), /pixel trace/);
+assert.throws(() => box(change('line.inc', 'INC     1,S', 'TST     1,S'), 0, ...boxes[0]), /BF .* plot count/);
+// For native rows 1 and 2 the countdown gives exactly the same picture in reverse row order.
+assert.throws(() => box(change('line.inc', 'LDB     7,S', 'LDB     5,S'), 0, ...boxes[0]), /BF .* plot 0\b/);
+assert.throws(() => box(change('line.inc', 'PULS    A\n        INC     7,S',
+  'PULS    B\n        INC     7,S'), 0, ...boxes[0]), /BF .* return A,B/);
 assert.throws(() => copy(change('getput.inc', 'BC2     LSRB', 'BC2     ASLB'), 12, 3, 6, 17), /bit copy/);
 assert.throws(() => corner(change('circle.inc', 'ADDA    #16', 'ADDA    #15'), 0, 255, 256), /circle corner/);
-console.log('all line raster, circle and bit copy tests passed');
+console.log('all line raster, filled box, circle and bit copy tests passed');

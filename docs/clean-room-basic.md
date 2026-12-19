@@ -578,8 +578,8 @@ These are hard rules for everyone who works on this ROM.
   or X advances one 32-byte row. Other lines use the same tie rule and plot in the caller's direction. BF uses the
   native minima, inclusive counts and PAINT's existing step. The last plot and major-axis sum matter to the next
   statement hook. CIRCLE reads its angle from TMPCNT, retains the sign of the half-turn across the two multiplies,
-  and shares the colour store with LINE and DRAW. This changes temporary values visible to PEEK at `$10–$11`.
-  BF no longer saves its left edge in TMPPTR (`$0C–$0D`). There is no change to the program or array boundaries.
+  and shares the colour store with LINE and DRAW. BF now keeps its left edge on the stack. The old byte store
+  used only the first byte of TMPPTR (`$0C`). There is no change to the program or array boundaries.
 
   All 37 bb19 and bb20 line-family readings have a 5% ceiling and the original floor. The largest relative difference
   is 716 versus 684 fields on the shallow slope. Filled boxes now take 5,305 and 41,737 fields, up from 5,300 and
@@ -1612,6 +1612,13 @@ reproduce. Each is recorded with its black-box case.
 
 All 37 bb19 and bb20 readings for LINE, boxes, DRAW and CIRCLE are now between the original and 5% above it. Clearing to the background colour with PCLS takes about 1.33 times as long when the packed fill byte is zero. PAINT takes about 1.04 times as long.
 
+### Filled boxes and CIRCLE
+
+For filled boxes (BF), only the working byte at `$0C` can differ. It used to hold the left edge. CIRCLE now keeps the
+angle at `$10` and the remaining chord count at `$11`, reversing their previous order. BASIC writes these working
+bytes before reading them again. A program can see them with `PEEK` or a RAM hook. The statement hook at
+`$0197` can read them before the next statement runs.
+
 ### GET and PUT internals
 
 Making GET without G faster changed the following internal details of GET and PUT (accepted 2026-12-13).
@@ -1624,6 +1631,9 @@ That change left PUT timing and its screen unchanged. Package 25 subsequently sh
   read this byte before writing it again, but a program can see it with `PEEK(184)`.
 * GET without G can also leave different values at `$0B`, `$10`, `$11` and `$B7`. GET and PUT write these working
   bytes before reading them again, but a program can see them with `PEEK`.
+* Since package 25, an undersized array can leave a different value at `$BB`. GET and PUT now write this
+  working byte only after the capacity check succeeds, before reading it as the array bit mask. A program can
+  see the value on error with `PEEK(187)` or the RAM hook at `$018E`.
 
 ### Known game compatibility gaps
 
