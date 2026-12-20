@@ -8,6 +8,34 @@ All notable changes to CLOADM are recorded here. The format follows
 
 Next version: 0.4.8 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
+### 0.4.8
+
+#### Changed
+
+- **Nothing you see or hear changes in this release.** It updates the checks that keep CLOADM working: when one fails
+  it now says what went wrong, and the daily full check has the time it needs to finish.
+
+##### For contributors
+
+- **The daily whole browser check gets 120 minutes, not 75.** A one-process run measured 55-74 minutes a job, and two
+  dailies were cancelled at 75 with groups still to run: a cancelled daily proves nothing. `tests/workflows.test.js`
+  holds the job's limit to the longest measured run past the install step's own limit. (This change reached `main`
+  ahead of the release, on 2026-12-06.)
+
+- **The sound check that a playing tone's queue doesn't run dry says why when it does.** The bound (at most 2% of
+  blocks) is unchanged. One underrun costs a re-prime of about ten blocks, so a single stall of the page longer than the
+  queue's depth crosses it; the 0.4.7 release run's first attempt failed that way with only a count to go on. The check
+  now records the short blocks as runs, the queue's shallowest point and its trend, the re-primes, the page's frame gaps
+  over 25 ms and its long tasks.
+
+- **A final browser close that times out names what is still open:** each page with its URL, and the contexts, workers
+  and service workers Chromium lists. The 15 s bound is unchanged.
+
+- **The toast placement checks wait for the place a toast keeps** (`toastPlaced`: seen, past a provisional pin, its box
+  unchanged between two reads, each wait starting fresh) instead of a fixed 400 ms, and `window.emu.feedback.pending`
+  reports each toast's pin (`provisional`, `held`, `pinned` or `free`). The `feedback` group is re-timed in the shard
+  plan.
+
 ### 0.4.7
 
 #### Fixed
